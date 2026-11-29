@@ -30,6 +30,7 @@ const LINKS = [
   { href: "/", label: "Home", Icon: HomeIcon },
   { href: "/pitches", label: "Pitches", Icon: PitchIcon },
   { href: "/games", label: "Games", Icon: BallIcon },
+  { href: "/tournaments", label: "Tournaments", Icon: GroupIcon },
   { href: "/rewards", label: "Rewards", Icon: StarIcon },
   { href: "/squads", label: "Squads", Icon: GroupIcon },
 ];

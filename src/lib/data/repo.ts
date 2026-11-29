@@ -1852,11 +1852,11 @@ export async function getHostPayoutOverview(userId: string): Promise<HostPayoutO
       .select("type, amount_kobo")
       .eq("user_id", userId)
       .eq("status", "completed")
-      .in("type", ["host_reimbursement", "host_game_earnings", "host_withdrawal", "host_withdrawal_reversal"]),
+      .in("type", ["host_reimbursement", "host_game_earnings", "tournament_earnings", "host_withdrawal", "host_withdrawal_reversal"]),
   ]);
 
   const earned = (transactions ?? [])
-    .filter((row) => row.type === "host_reimbursement" || row.type === "host_game_earnings")
+    .filter((row) => row.type === "host_reimbursement" || row.type === "host_game_earnings" || row.type === "tournament_earnings")
     .reduce((sum, row) => sum + Number(row.amount_kobo), 0);
   const reserved = (transactions ?? []).reduce((sum, row) => {
     if (row.type === "host_withdrawal") return sum + Math.max(0, -Number(row.amount_kobo));

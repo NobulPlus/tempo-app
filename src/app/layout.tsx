@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { Bricolage_Grotesque, Figtree, Caveat, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Nav } from "@/components/nav";
@@ -97,7 +98,9 @@ export default async function RootLayout({
       className={`${display.variable} ${body.variable} ${accent.variable} ${mono.variable}`}
     >
       <body className="antialiased" suppressHydrationWarning>
-        <script
+        <Script
+          id="theme-anti-flash"
+          strategy="beforeInteractive"
           // Runs before paint so a returning visitor's saved theme applies
           // immediately — no flash of the wrong theme. Kept tiny and inline
           // deliberately; this is the one script allowed to run before React.

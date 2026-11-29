@@ -71,8 +71,8 @@ export default async function WalletPage({
         </div>
 
         <div className="mt-6 rounded-2xl border border-white/10 bg-white/4 p-5 text-[13.5px] leading-relaxed text-ink-soft">
-          Payments now start from the booking or game you are paying for. This page only shows reusable credit from refunds,
-          reimbursements and hosting earnings.
+          Payments start from the booking, game or tournament you are paying for. This page shows your credit and payment history.
+          <Link href="/tournaments" className="ml-1 text-green underline">Return to tournaments</Link> to complete a tournament payment after adding credit.
         </div>
 
         <HostPayoutPanel
@@ -105,6 +105,9 @@ const TXN_LABELS: Record<WalletTransaction["type"], string> = {
   booking_payment: "Pitch booking",
   cancellation_credit: "Cancellation credit",
   game_payment: "Game payment",
+  tournament_payment: "Tournament payment",
+  tournament_refund: "Tournament refund",
+  tournament_earnings: "Tournament earnings",
   game_refund: "Game refund",
   host_game_deposit: "Pitch deposit (hosting)",
   host_reimbursement: "Hosting reimbursement",

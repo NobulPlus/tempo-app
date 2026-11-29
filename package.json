@@ -18,7 +18,8 @@
     "db:migrations:production": "node scripts/supabase-migrations.mjs status --environment=production",
     "db:migrations:push:production": "node scripts/supabase-migrations.mjs push --environment=production",
     "db:migrations:push:production:all": "node scripts/supabase-migrations.mjs push --environment=production --include-all",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "test:tournaments": "node --test scripts/test-tournaments.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.4",

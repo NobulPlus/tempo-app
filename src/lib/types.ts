@@ -19,6 +19,9 @@ export type GameStatus = "open" | "locked" | "cancelled" | "played";
 export type PaymentMethod = "card" | "transfer" | "ussd" | "wallet";
 
 export type WalletTxnType =
+  | "tournament_payment"
+  | "tournament_refund"
+  | "tournament_earnings"
   | "topup"
   | "booking_payment"
   | "cancellation_credit"
