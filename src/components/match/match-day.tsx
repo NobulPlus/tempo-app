@@ -46,9 +46,11 @@ export function Countdown({
   if (now >= end) return <span className={className}>Full time</span>;
   if (now >= start)
     return (
-      <span className={`inline-flex items-center gap-2 ${className}`}>
-        <span className="live-dot" />
-        <span className="font-semibold text-green">Playing now</span>
+      <span className={`inline-flex items-center ${className}`}>
+        <span className="chip-live-t">
+          <span className="live-dot" />
+          Live
+        </span>
       </span>
     );
 
@@ -60,7 +62,7 @@ export function Countdown({
       className={`${className} ${urgent ? "text-orange" : ""}`}
       suppressHydrationWarning
     >
-      {prefix} <b className="tabular-nums">{formatCountdown(ms)}</b>
+      {prefix} <b className="scoreboard-t">{formatCountdown(ms)}</b>
     </span>
   );
 }

@@ -301,7 +301,7 @@ export function PlayerCard({ player }: { player: PlayerProfile }) {
         <Stat
           icon={<StarIcon size={14} className="text-gold" />}
           label="Rating"
-          value={player.peerRating ? player.peerRating.toFixed(1) : "—"}
+          value={player.peerRating ? player.peerRating.toFixed(1) : "New"}
           sub={player.peerRatingCount ? `${player.peerRatingCount} votes` : "No votes yet"}
         />
         <Stat icon={<ShieldIcon size={14} />} label="MOTM" value={String(player.motmCount)} />
@@ -372,7 +372,7 @@ export function PlayerChip({ player, note }: { player: PlayerProfile; note?: str
           {player.fullName}
         </span>
         <span className="block truncate text-[11.5px] text-ink-muted">
-          {note ?? `${player.position ?? "—"} · ${player.gamesPlayed} games`}
+          {note ?? `${player.position ?? "Flex"} · ${player.gamesPlayed} games`}
         </span>
       </span>
       {player.streakWeeks >= 4 && (

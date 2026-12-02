@@ -113,7 +113,7 @@ export default async function DashboardPage() {
             <div className="flex items-center gap-1.5 text-[12px] text-ink-muted">
               <StarIcon size={13} className="text-gold" /> Peer rating
             </div>
-            <div className="mt-1 text-[26px] font-extrabold">{user.peerRating?.toFixed(1) ?? "—"}</div>
+            <div className="mt-1 text-[26px] font-extrabold">{user.peerRating?.toFixed(1) ?? "New"}</div>
             <div className="text-[11.5px] text-ink-muted">{user.peerRatingCount} votes</div>
           </div>
         </div>

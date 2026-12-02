@@ -418,7 +418,7 @@ export default async function HomePage() {
                   instead of sitting as just another uniform card. */}
               <Reveal
                 as="article"
-                className="card-t card-t-hover relative mt-8 overflow-hidden lg:grid lg:grid-cols-[1.3fr_1fr]"
+                className="card-t card-t-hover corner-cut-t relative mt-8 overflow-hidden lg:grid lg:grid-cols-[1.3fr_1fr]"
               >
                 <div className="relative h-[220px] overflow-hidden bg-bg-elevated lg:h-full">
                   {topPitchPhoto && (
@@ -460,7 +460,7 @@ export default async function HomePage() {
                   <div className="mt-5 flex items-center justify-between gap-4 border-t border-glass-border pt-5">
                     <div>
                       <div className="text-[11px] uppercase tracking-wide text-ink-muted">From</div>
-                      <div className="text-[22px] font-bold">
+                      <div className="scoreboard-t text-[22px]">
                         {formatNaira(topPitches[0].pricePerHourKobo)}
                         <span className="text-[13px] font-medium text-ink-muted">/hr</span>
                       </div>
@@ -515,7 +515,7 @@ export default async function HomePage() {
         <div className="container-t">
           <Reveal
             as="div"
-            className="card-t grain-t relative overflow-hidden p-8 text-center md:p-14"
+            className="card-t corner-cut-t grain-t relative overflow-hidden p-8 text-center md:p-14"
           >
             <span className="spokes-t" />
             <div className="relative mx-auto max-w-2xl">
@@ -533,6 +533,10 @@ export default async function HomePage() {
                 </Link>
                 <Link href="/host" className="btn-t btn-ghost-t">
                   Host a game
+                </Link>
+                <Link href="/membership" className="btn-t btn-ghost-t">
+                  <StarIcon size={16} />
+                  Go Pro
                 </Link>
               </div>
 
@@ -595,7 +599,7 @@ export default async function HomePage() {
 function Stat({ value, label, hint }: { value: number; label: string; hint?: string }) {
   return (
     <div className="text-center">
-      <div className="font-display text-[clamp(30px,5.5vw,44px)] font-extrabold tabular-nums text-green">
+      <div className="scoreboard-t text-[clamp(30px,5.5vw,44px)] text-green">
         {value}
         <span className="text-orange">+</span>
       </div>

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/session";
 import { getPlayerPointsSummary } from "@/lib/data/repo";
-import { StarIcon, ShieldIcon, BallIcon, UsersIcon, PinIcon } from "@/components/icons";
+import { StarIcon, ShieldIcon, BallIcon, UsersIcon, PinIcon, CheckIcon, ArrowRightIcon } from "@/components/icons";
 import { PointsLadder } from "@/components/rewards/points-ladder";
 import { TierStaircase } from "@/components/rewards/tier-staircase";
 import { LifetimeRewards } from "@/components/rewards/lifetime-rewards";
@@ -28,7 +28,7 @@ export default async function RewardsPage() {
 
   return (
     <div className="py-12">
-      <div className="container-t max-w-5xl">
+      <div className="container-t">
         <div className="grain-t relative overflow-hidden rounded-2xl border border-glass-border p-7 md:p-10">
           <span className="spokes-t" />
           <div className="relative">
@@ -57,11 +57,11 @@ export default async function RewardsPage() {
               <div className="mt-6 flex flex-wrap gap-6">
                 <div>
                   <div className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-ink-muted">This month</div>
-                  <div className="mt-0.5 font-display text-[34px] font-extrabold">{monthlyPoints}</div>
+                  <div className="scoreboard-t mt-0.5 text-[34px]">{monthlyPoints}</div>
                 </div>
                 <div>
                   <div className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-ink-muted">Lifetime</div>
-                  <div className="mt-0.5 font-display text-[34px] font-extrabold text-ink-soft">{lifetimePoints}</div>
+                  <div className="scoreboard-t mt-0.5 text-[34px] text-ink-soft">{lifetimePoints}</div>
                 </div>
                 <div>
                   <div className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-ink-muted">Host tier</div>
@@ -114,7 +114,65 @@ export default async function RewardsPage() {
             </div>
           </section>
         </div>
+
+        <div className="mt-10 rounded-2xl border border-green/25 bg-green/6 p-7 md:p-8">
+          <div className="flex flex-wrap items-start justify-between gap-6">
+            <div>
+              <span className="chip-t !border-green/30 !bg-green/10 !text-green">
+                <StarIcon size={13} />
+                Membership
+              </span>
+              <h2 className="mt-3 text-[20px] font-bold">Want more than points?</h2>
+              <p className="mt-1.5 max-w-lg text-[14px] leading-relaxed text-ink-soft">
+                Membership stacks on top of rewards — a waived booking fee, 2x points
+                and priority treatment for Players; featured placement for Hosts.
+              </p>
+            </div>
+            <Link
+              href="/membership"
+              className="btn-t btn-green-t shrink-0 !py-3 !text-[14.5px]"
+            >
+              View membership <ArrowRightIcon size={16} />
+            </Link>
+          </div>
+
+          <div className="mt-6 grid gap-4 sm:grid-cols-2">
+            <MembershipPerkCard
+              title="Player"
+              active={Boolean(
+                user?.playerMembershipExpiresAt && new Date(user.playerMembershipExpiresAt) > new Date(),
+              )}
+              perks={["Waived service fee", "2x points", "Priority waitlist"]}
+            />
+            <MembershipPerkCard
+              title="Host"
+              active={Boolean(
+                user?.hostMembershipExpiresAt && new Date(user.hostMembershipExpiresAt) > new Date(),
+              )}
+              perks={["Featured search placement"]}
+            />
+          </div>
+        </div>
       </div>
+    </div>
+  );
+}
+
+function MembershipPerkCard({ title, active, perks }: { title: string; active: boolean; perks: string[] }) {
+  return (
+    <div className="rounded-xl border border-glass-border bg-glass p-4">
+      <div className="flex items-center justify-between">
+        <span className="text-[14px] font-bold">{title}</span>
+        {active && <span className="text-[11.5px] font-bold text-green">Active</span>}
+      </div>
+      <ul className="mt-2.5 space-y-1.5">
+        {perks.map((perk) => (
+          <li key={perk} className="flex items-center gap-1.5 text-[13px] text-ink-soft">
+            <CheckIcon size={12} className="text-green" />
+            {perk}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

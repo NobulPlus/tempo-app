@@ -130,23 +130,18 @@ export function Nav({
                   <WalletIcon size={14} className="text-green" />
                   {formatNaira(walletBalanceKobo, { compact: true })}
                 </Link>
-                {isMembershipActive(user) ? (
-                  <Link
-                    href="/membership"
-                    className="hidden items-center gap-1.5 rounded-full border border-green/35 bg-green/10 px-3 py-[7px] text-[13px] font-semibold text-green transition hover:bg-green/16 sm:flex"
-                  >
-                    <StarIcon size={14} />
-                    Member
-                  </Link>
-                ) : (
-                  <Link
-                    href="/membership"
-                    className="hidden items-center gap-1.5 rounded-full border border-glass-border bg-glass px-3 py-[7px] text-[13px] font-semibold text-ink-soft transition hover:border-green/35 hover:text-ink sm:flex"
-                  >
-                    <StarIcon size={14} className="text-green" />
-                    Go Pro
-                  </Link>
-                )}
+                <Link
+                  href="/membership"
+                  className={`relative grid h-9 w-9 place-items-center rounded-full transition ${
+                    isMembershipActive(user)
+                      ? "text-gold hover:bg-gold/10"
+                      : "text-ink-soft hover:bg-glass hover:text-ink"
+                  }`}
+                  aria-label={isMembershipActive(user) ? "Membership — active" : "Membership — go Pro"}
+                  title={isMembershipActive(user) ? "Membership — active" : "Membership"}
+                >
+                  <StarIcon size={18} />
+                </Link>
                 <span className="hidden sm:block">
                   <NotificationBell isDemo={isDemo} notifications={notifications} />
                 </span>

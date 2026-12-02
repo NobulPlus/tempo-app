@@ -126,7 +126,7 @@ export default async function BookingPage({
             </div>
             <div className="flex justify-between">
               <dt className="text-ink-soft">Method</dt>
-              <dd className="capitalize">{booking.paymentMethod ?? "—"}</dd>
+              <dd className="capitalize">{booking.paymentMethod ?? "Not recorded"}</dd>
             </div>
           </dl>
 

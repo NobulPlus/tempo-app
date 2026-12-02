@@ -246,7 +246,7 @@ export default async function GamePage({
                         ? "Host"
                         : p.status === "pending_payment"
                           ? "Payment pending"
-                          : `${p.player.position ?? "—"} · ${p.player.punctualityScore}% punctual`
+                          : `${p.player.position ?? "Flex"} · ${p.player.punctualityScore}% punctual`
                     }
                   />
                 ))}

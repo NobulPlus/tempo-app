@@ -42,7 +42,7 @@ export default async function PlayersPage() {
               handle: p.handle,
               name: p.fullName,
               initials: p.initials,
-              value: p.streakWeeks > 0 ? `${p.streakWeeks} wks` : "—",
+              value: p.streakWeeks > 0 ? `${p.streakWeeks} wks` : "No streak",
             }))}
           />
           <Board
@@ -82,7 +82,7 @@ export default async function PlayersPage() {
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[16px] font-bold">{p.fullName}</div>
                 <div className="truncate text-[12.5px] text-ink-muted">
-                  @{p.handle} · {p.position ?? "—"} · {p.area ?? "Lagos"}
+                  @{p.handle} · {p.position ?? "Flex"} · {p.area ?? "Lagos"}
                 </div>
                 <div className="mt-2 flex items-center gap-3 text-[12.5px] text-ink-soft">
                   <span>{p.gamesPlayed} games</span>
