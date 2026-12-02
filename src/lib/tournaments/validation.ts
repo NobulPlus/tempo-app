@@ -9,9 +9,10 @@ export const createTournamentSchema = z.object({
   visibility: z.enum(["public", "private"]), accessCode: z.string().max(100),
   teamLimit: z.number().int().min(2).max(64), teamSize: z.number().int().min(1).max(30),
   minimumPlayers: z.number().int().min(1).max(30), priceKobo: z.number().int().min(0).max(100000000),
-  format: z.enum(["knockout", "round_robin", "groups_knockout"]),
+  format: z.enum(["knockout", "round_robin", "groups_knockout", "americano"]),
   groupCount: z.number().int().min(1).max(16), qualifiers: z.number().int().min(1).max(8),
   winPoints: z.number().int().min(1).max(100), drawPoints: z.number().int().min(0).max(100),
+  matchPoints: z.number().int().min(2).max(1000), rounds: z.number().int().min(1).max(60),
   rules: z.string().trim().min(10).max(5000),
   substitutionRules: z.string().trim().max(500), tieBreakRules: z.string().trim().max(500), formatDuration: z.string().trim().max(500),
 }).superRefine((v, ctx) => {
@@ -22,13 +23,16 @@ export const createTournamentSchema = z.object({
   if (v.visibility === "private" && v.accessCode.trim().length < 8) error("Private access codes need at least 8 characters.");
   if (v.drawPoints >= v.winPoints) error("Win points must exceed draw points.");
   if (v.format === "groups_knockout" && (v.groupCount < 2 || v.groupCount * (v.qualifiers + 1) > v.teamLimit)) error("Allow at least two groups, each with more teams than qualifiers.");
+  if (v.format === "americano" && v.qualifiers < 2) error("At least two teams must be able to qualify for the knockout stage.");
 });
 export const commandSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("add_team"), name: z.string().max(80), group: z.number().int().min(1).max(16) }),
   z.object({ kind: z.literal("join"), teamId: uuid }),
   z.object({ kind: z.literal("captain"), teamId: uuid, userId: profileId }),
   z.object({ kind: z.literal("remove"), userId: profileId, reason: z.string().trim().min(5).max(500) }),
+  z.object({ kind: z.literal("leave") }),
   z.object({ kind: z.literal("pay"), team: z.boolean() }),
+  z.object({ kind: z.literal("remove_team"), teamId: uuid }),
   z.object({ kind: z.literal("start") }), z.object({ kind: z.literal("advance") }),
   z.object({ kind: z.literal("cancel") }), z.object({ kind: z.literal("settle") }),
   z.object({ kind: z.literal("result"), matchId: uuid, home: score, away: score, winner: uuid.optional() }),

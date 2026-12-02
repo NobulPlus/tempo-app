@@ -14,9 +14,12 @@ function demo() { return globalStore.tournamentDemo ??= new Map(); }
 function normalize(row: Row | null): Row | null {
   if (row) {
     row.state.teamInvites ??= [];
+    row.state.teamReserves ??= [];
     row.state.substitutionRules ??= "";
     row.state.tieBreakRules ??= "";
     row.state.formatDuration ??= "";
+    row.state.matchPoints ??= 24;
+    row.state.rounds ??= 1;
   }
   return row;
 }
@@ -55,7 +58,7 @@ export async function createTournament(input: unknown) {
   const { accessCode, ...fields } = parsed.data;
   const id = randomUUID();
   const state: Tournament = { ...fields, id, organizerId: user.id, status: "registration", teams: [], entries: [], matches: [],
-    teamInvites: [], unlockedUsers: [], settled: false, groupCount: fields.format === "groups_knockout" ? fields.groupCount : 1,
+    teamInvites: [], teamReserves: [], unlockedUsers: [], settled: false, groupCount: fields.format === "groups_knockout" ? fields.groupCount : 1,
     accessHash: fields.visibility === "private" ? scryptSync(accessCode.trim(), id, 32).toString("hex") : undefined };
   if (isSupabaseConfigured()) {
     const { error } = await createAdminClient().from("tournaments").insert({ id, organizer_id: user.id, state });
@@ -163,6 +166,30 @@ export async function inviteToTeam(id: string, teamId: string, targetUserId: str
   if (next.visibility === "private" && !next.unlockedUsers.includes(profile.id)) next.unlockedUsers.push(profile.id);
   await commit(row, actor.id, next);
 }
+/** Organiser-only: place a real Tempo player straight onto a roster, vouching they
+    already paid outside the app. Looks the profile up server-side like inviteToTeam,
+    rather than trusting a client-supplied name, then runs it through the same engine
+    command path (and its capacity/registration checks) as every other roster change. */
+export async function addPlayerDirectly(id: string, teamId: string, targetUserId: string) {
+  const actor = await requireUser();
+  const row = await read(id);
+  if (!row) throw new Error("Tournament not found.");
+  if (row.state.organizerId !== actor.id) throw new Error("Only the organiser can add a player directly.");
+  if (row.state.entries.some((e) => e.userId === targetUserId)) throw new Error("That player already joined or was removed from this tournament.");
+  if (row.state.teamInvites.some((i) => i.userId === targetUserId)) throw new Error("That player already has a pending invite.");
+  let profile: { id: string; fullName: string } | undefined;
+  if (isSupabaseConfigured()) {
+    const { data, error } = await createAdminClient().from("profiles").select("id,full_name").eq("id", targetUserId).eq("suspended", false).maybeSingle();
+    if (error) throw new Error("Unable to look up that player.");
+    profile = data ? { id: data.id, fullName: data.full_name } : undefined;
+  } else {
+    const found = store().profiles.find((p) => p.id === targetUserId && !p.suspended);
+    profile = found ? { id: found.id, fullName: found.fullName } : undefined;
+  }
+  if (!profile) throw new Error("Player not found.");
+  const { tournament, transfers } = applyCommand(row.state, actor, { kind: "host_add", teamId, userId: profile.id, name: profile.fullName });
+  await commit(row, actor.id, tournament, transfers);
+}
 export async function unlockTournament(id: string, code: string) {
   const user = await requireUser();
   if (code.length > 100) throw new Error("Invalid access code.");
@@ -187,8 +214,9 @@ async function readAllRows(): Promise<Row[]> {
 }
 export async function listTournaments() {
   const user = await getCurrentUser();
+  const isAdmin = user?.role === "admin";
   const rows = await readAllRows();
-  return rows.filter(({ state: t }) => t.visibility === "public" || t.organizerId === user?.id || t.unlockedUsers.includes(user?.id ?? ""))
+  return rows.filter(({ state: t }) => isAdmin || t.visibility === "public" || t.organizerId === user?.id || t.unlockedUsers.includes(user?.id ?? ""))
     .map(({ state: t }) => ({ id: t.id, title: t.title, venue: t.venue, startsAt: t.startsAt, status: t.status, teams: t.teams.length, teamLimit: t.teamLimit, priceKobo: t.priceKobo }));
 }
 /** Upcoming tournaments this user organises or has a live (non-removed) roster spot in — for personal reminders, not the public listing. */
@@ -208,5 +236,5 @@ export async function listMyTournaments(userId: string) {
 export async function getTournament(id: string) {
   const [row, user] = await Promise.all([read(id), getCurrentUser()]);
   if (!row) return null;
-  return projectTournament(row.state, user?.id);
+  return projectTournament(row.state, user?.id, user?.role === "admin");
 }

@@ -846,6 +846,17 @@ export async function listGames(query: GameQuery = {}): Promise<GameFull[]> {
   return applyGameQuery(all, query);
 }
 
+/** Every game, squad-only ones included — for the admin games list only, never the public
+ * feed (squad games still belong on the squad's own page for everyone else). Relies on the
+ * `games_read` RLS policy's own `is_admin()` bypass rather than the service-role client, so
+ * a non-admin caller would just get the normal RLS-filtered subset, never a leak. */
+export async function listAllGamesForAdmin(): Promise<GameFull[]> {
+  if (demoMode()) return store().games.map(hydrateGame);
+  const sb = await createClient();
+  const { data } = await sb.from("games").select(GAME_SELECT).order("starts_at", { ascending: false });
+  return (data ?? []).map(mapGameRow);
+}
+
 function applyGameQuery(all: GameFull[], query: GameQuery): GameFull[] {
   const { q, level = "all", when = "all", side = "all", sport = "all" } = query;
   const now = Date.now();

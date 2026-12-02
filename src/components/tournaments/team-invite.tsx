@@ -1,10 +1,12 @@
 "use client";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { searchTeamPlayersAction, inviteToTeamAction } from "@/app/tournaments/actions";
+import { searchTeamPlayersAction, inviteToTeamAction, addPlayerDirectlyAction } from "@/app/tournaments/actions";
 
 type Result = { id: string; handle: string; fullName: string; avatarUrl: string | null };
 
-export function TeamInviteSearch({ tournamentId, teamId, onInvited }: { tournamentId: string; teamId: string; onInvited: () => void }) {
+/** `allowDirectAdd` is organiser-only — it skips the invite/accept round-trip and bills
+    nobody, for a player the organiser is vouching already paid them outside the app. */
+export function TeamInviteSearch({ tournamentId, teamId, onInvited, allowDirectAdd }: { tournamentId: string; teamId: string; onInvited: () => void; allowDirectAdd?: boolean }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Result[]>([]);
   const [open, setOpen] = useState(false);
@@ -41,6 +43,15 @@ export function TeamInviteSearch({ tournamentId, teamId, onInvited }: { tourname
     });
   };
 
+  const addDirectly = (player: Result) => {
+    setError("");
+    startTransition(async () => {
+      const result = await addPlayerDirectlyAction(tournamentId, teamId, player.id);
+      if (result.error) setError(result.error);
+      else { setQuery(""); setResults([]); setOpen(false); onInvited(); }
+    });
+  };
+
   return (
     <div className="relative mt-3">
       <input
@@ -56,16 +67,13 @@ export function TeamInviteSearch({ tournamentId, teamId, onInvited }: { tourname
           {pending && <p className="p-2 text-sm text-ink-muted">Searching…</p>}
           {!pending && !results.length && <p className="p-2 text-sm text-ink-muted">No matching players.</p>}
           {results.map((player) => (
-            <button
-              key={player.id}
-              type="button"
-              disabled={pending}
-              onClick={() => invite(player)}
-              className="flex w-full items-center justify-between gap-3 rounded-lg p-2 text-left text-sm transition hover:bg-glass"
-            >
+            <div key={player.id} className="flex w-full items-center justify-between gap-3 rounded-lg p-2 text-left text-sm transition hover:bg-glass">
               <span>{player.fullName} <span className="text-ink-muted">@{player.handle}</span></span>
-              <span className="text-green">Invite</span>
-            </button>
+              <span className="flex shrink-0 items-center gap-3">
+                {allowDirectAdd && <button type="button" disabled={pending} onClick={() => addDirectly(player)} className="text-ink-soft underline-offset-2 hover:underline">Paid offline — add</button>}
+                <button type="button" disabled={pending} onClick={() => invite(player)} className="font-semibold text-green">Invite</button>
+              </span>
+            </div>
           ))}
         </div>
       )}

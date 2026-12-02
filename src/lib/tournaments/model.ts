@@ -1,5 +1,5 @@
 import type { MatchHeat } from "@/lib/types";
-export type TournamentFormat = "knockout" | "round_robin" | "groups_knockout";
+export type TournamentFormat = "knockout" | "round_robin" | "groups_knockout" | "americano";
 /** Same thresholds as getMatchState's game-fill heat, applied to team/roster fill. */
 export function fillHeat(filled: number, capacity: number): MatchHeat {
   if (filled >= capacity) return "full";
@@ -11,9 +11,15 @@ export function fillHeat(filled: number, capacity: number): MatchHeat {
 export interface TournamentTeam { id: string; name: string; captainId?: string; group: number }
 export interface TournamentEntry {
   userId: string; name: string; teamId: string; paid: boolean; payerId?: string;
+  /** Organiser vouched this player already paid them outside the app (cash, bank transfer).
+      No wallet transfer backs this, so refunds and settlement must never touch it. */
+  offlinePaid?: boolean;
   ticket?: string; checkedInAt?: string; removedReason?: string;
 }
 export interface TournamentInvite { teamId: string; userId: string; name: string; invitedBy: string }
+/** A team slot paid for before anyone has filled it — "pay for team" tops these up to
+    teamSize, and the next player(s) to join that team consume one for free. */
+export interface TeamReserve { teamId: string; payerId: string }
 export interface TournamentMatch {
   id: string; stage: "group" | "knockout"; round: number; home: string; away?: string;
   homeScore?: number; awayScore?: number; winner?: string; complete: boolean;
@@ -23,29 +29,39 @@ export interface Tournament {
   id: string; organizerId: string; title: string; description: string; venue: string;
   startsAt: string; endsAt: string; visibility: "public" | "private"; accessHash?: string;
   unlockedUsers: string[]; teamLimit: number; teamSize: number; minimumPlayers: number;
-  priceKobo: number; format: TournamentFormat; groupCount: number; qualifiers: number;
+  priceKobo: number; format: TournamentFormat; groupCount: number;
+  /** Teams qualifying for the knockout stage — per group for groups_knockout, overall for americano. */
+  qualifiers: number;
   winPoints: number; drawPoints: number; rules: string;
+  /** Americano only: the fixed total two teams' scores must sum to in a group match. */
+  matchPoints: number;
+  /** Americano only: how many rotation rounds of pairings to generate at start(). */
+  rounds: number;
   substitutionRules: string; tieBreakRules: string; formatDuration: string;
   status: "registration" | "live" | "completed" | "cancelled";
   teams: TournamentTeam[]; entries: TournamentEntry[]; matches: TournamentMatch[];
-  teamInvites: TournamentInvite[];
+  teamInvites: TournamentInvite[]; teamReserves: TeamReserve[];
   settled: boolean;
   checkInStaff?: { userId: string; handle: string }[];
   tieBreakOrder?: string[]; tieBreakReason?: string;
 }
 export interface Transfer { userId: string; amount: number; type: "tournament_payment" | "tournament_refund" | "tournament_earnings" }
-export function projectTournament(t: Tournament, userId?: string) {
+/** `isAdmin` grants read-only visibility into every tournament regardless of privacy —
+    it never sets `host`, so admin never gains organiser write-controls (lock registration,
+    record results, settle, etc.) just by being able to see what's happening. */
+export function projectTournament(t: Tournament, userId?: string, isAdmin = false) {
   const host = t.organizerId === userId;
   const staff = !!t.checkInStaff?.some(person => person.userId === userId);
-  const unlocked = t.visibility === "public" || host || staff || t.unlockedUsers.includes(userId ?? "");
+  const unlocked = t.visibility === "public" || host || staff || isAdmin || t.unlockedUsers.includes(userId ?? "");
   const safe: Tournament = { ...t, accessHash: undefined, unlockedUsers: [],
-    checkInStaff: host ? t.checkInStaff : undefined,
+    checkInStaff: host || isAdmin ? t.checkInStaff : undefined,
     teams: unlocked ? t.teams : [], matches: unlocked ? t.matches : [],
     tieBreakOrder: unlocked ? t.tieBreakOrder : undefined, tieBreakReason: unlocked ? t.tieBreakReason : undefined,
-    entries: unlocked ? t.entries.filter(e => !e.removedReason || host || e.userId === userId).map(e => ({ ...e,
+    entries: unlocked ? t.entries.filter(e => !e.removedReason || host || isAdmin || e.userId === userId).map(e => ({ ...e,
       payerId: undefined, ticket: e.userId === userId ? e.ticket : undefined })) : [],
-    teamInvites: unlocked ? t.teamInvites.filter(i => host || i.userId === userId
-      || t.teams.some(team => team.id === i.teamId && team.captainId === userId)) : [] };
+    teamInvites: unlocked ? t.teamInvites.filter(i => host || isAdmin || i.userId === userId
+      || t.teams.some(team => team.id === i.teamId && team.captainId === userId)) : [],
+    teamReserves: unlocked ? t.teamReserves : [] };
   return { tournament: safe, unlocked, host, staff, userId };
 }
 export type TournamentCommand =
@@ -54,7 +70,10 @@ export type TournamentCommand =
   | { kind: "join"; teamId: string }
   | { kind: "captain"; teamId: string; userId: string }
   | { kind: "remove"; userId: string; reason: string }
+  | { kind: "leave" }
   | { kind: "pay"; team: boolean }
+  | { kind: "host_add"; teamId: string; userId: string; name: string }
+  | { kind: "remove_team"; teamId: string }
   | { kind: "start" } | { kind: "advance" } | { kind: "cancel" } | { kind: "settle" }
   | { kind: "result"; matchId: string; home: number; away: number; winner?: string }
   | { kind: "schedule"; matchId: string; startsAt: string; court: string }
@@ -78,5 +97,12 @@ export function standings(t: Tournament, group?: number) {
       else row.lost++;
     }
   }
-  return rows.sort((a,b) => b.points-a.points || (b.scored-b.conceded)-(a.scored-a.conceded) || b.scored-a.scored || (t.tieBreakOrder ? t.tieBreakOrder.indexOf(a.teamId)-t.tieBreakOrder.indexOf(b.teamId) : a.name.localeCompare(b.name)));
+  const tiebreak = (a: typeof rows[number], b: typeof rows[number]) =>
+    t.tieBreakOrder ? t.tieBreakOrder.indexOf(a.teamId) - t.tieBreakOrder.indexOf(b.teamId) : a.name.localeCompare(b.name);
+  // Americano ranks by raw points scored, not a win/draw/loss table — a mid-stage
+  // cutover and odd-count byes mean teams won't all have played the same number of
+  // matches, so scored-conceded (which only matches scored when play counts are equal)
+  // would disagree with the real leaderboard.
+  return rows.sort((a,b) => t.format === "americano" ? b.scored-a.scored || tiebreak(a,b)
+    : b.points-a.points || (b.scored-b.conceded)-(a.scored-a.conceded) || b.scored-a.scored || tiebreak(a,b));
 }

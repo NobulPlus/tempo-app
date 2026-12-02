@@ -14,10 +14,10 @@ function knockout(t: Tournament, ids: string[], round: number) {
       complete: !away, winner: !away ? home : undefined });
   }
 }
-function league(t: Tournament, ids: string[]) {
+function league(t: Tournament, ids: string[], maxRounds?: number) {
   const rotation: (string | null)[] = [...ids];
   if (rotation.length % 2) rotation.push(null);
-  for (let round = 1; round < rotation.length; round++) {
+  for (let round = 1; round < rotation.length && (maxRounds === undefined || round <= maxRounds); round++) {
     for (let i = 0; i < rotation.length / 2; i++) {
       const home = rotation[i], away = rotation[rotation.length - 1 - i];
       if (home && away) t.matches.push({ id: randomUUID(), stage: "group", round, home, away, complete: false });
@@ -41,7 +41,11 @@ export function applyCommand(original: Tournament, actor: { id: string; fullName
   switch (command.kind) {
     case "tiebreak": {
       hostOnly();
-      assert(t.status === "live" && t.matches.every(m => m.stage === "group" && m.complete), "Finish group matches before resolving ties.");
+      // Americano can cut to knockout before every (or any) group match is complete,
+      // so a tie-break there may need resolving mid-stage rather than at full completion.
+      const ready = t.format === "americano" ? t.status === "live"
+        : t.status === "live" && t.matches.every(m => m.stage === "group" && m.complete);
+      assert(ready, "Finish group matches before resolving ties.");
       assert(command.order.length === t.teams.length && new Set(command.order).size === t.teams.length && command.order.every(id => t.teams.some(team => team.id === id)), "Rank every team exactly once.");
       assert(command.reason.trim().length >= 5, "Explain the tie-break decision.");
       t.tieBreakOrder = command.order; t.tieBreakReason = command.reason.trim(); break;
@@ -61,8 +65,11 @@ export function applyCommand(original: Tournament, actor: { id: string; fullName
       assert(!t.entries.some(e => e.userId === actor.id), "You already joined or were removed. Contact the organiser.");
       assert(t.teams.some(team => team.id === command.teamId), "Team not found.");
       assert(active.filter(e => e.teamId === command.teamId).length < t.teamSize, "This team is full.");
-      t.entries.push({ userId: actor.id, name: actor.fullName, teamId: command.teamId, paid: t.priceKobo === 0,
-        ticket: t.priceKobo === 0 ? randomUUID() : undefined }); break;
+      const reserveIndex = t.teamReserves.findIndex(r => r.teamId === command.teamId);
+      const reserve = reserveIndex >= 0 ? t.teamReserves.splice(reserveIndex, 1)[0] : undefined;
+      if (t.priceKobo > 0 && !reserve) transfers.push({ userId: actor.id, amount: -t.priceKobo, type: "tournament_payment" });
+      t.entries.push({ userId: actor.id, name: actor.fullName, teamId: command.teamId, paid: true,
+        payerId: reserve?.payerId ?? actor.id, ticket: randomUUID() }); break;
     }
     case "captain": {
       hostOnly(); registration();
@@ -81,12 +88,52 @@ export function applyCommand(original: Tournament, actor: { id: string; fullName
       if (team.captainId === entry.userId) delete team.captainId;
       break;
     }
+    case "leave": {
+      registration();
+      assert(mine, "You haven't joined a team.");
+      const team = t.teams.find(team => team.id === mine.teamId)!;
+      refund(mine); mine.removedReason = "Left the tournament.";
+      if (team.captainId === mine.userId) delete team.captainId;
+      break;
+    }
     case "pay": {
       registration(); assert(mine, "Join a team before paying.");
-      const entries = command.team ? active.filter(e => e.teamId === mine.teamId && !e.paid) : [mine].filter(e => !e.paid);
-      assert(entries.length, "Already paid.");
-      transfers.push({ userId: actor.id, amount: -t.priceKobo * entries.length, type: "tournament_payment" });
-      for (const e of entries) { e.paid = true; e.payerId = actor.id; e.ticket = randomUUID(); }
+      if (!command.team) {
+        assert(!mine.paid, "Already paid.");
+        transfers.push({ userId: actor.id, amount: -t.priceKobo, type: "tournament_payment" });
+        mine.paid = true; mine.payerId = actor.id; mine.ticket = randomUUID();
+        break;
+      }
+      // "Pay for team" tops the roster up to teamSize: it clears any (legacy) unpaid
+      // members first, then prepays whatever's left as reserves for future joiners.
+      const teamId = mine.teamId;
+      const unpaid = active.filter(e => e.teamId === teamId && !e.paid);
+      const reserved = t.teamReserves.filter(r => r.teamId === teamId).length;
+      const openSlots = Math.max(0, t.teamSize - active.filter(e => e.teamId === teamId).length - reserved);
+      assert(unpaid.length > 0 || openSlots > 0, "Already paid.");
+      transfers.push({ userId: actor.id, amount: -t.priceKobo * (unpaid.length + openSlots), type: "tournament_payment" });
+      for (const e of unpaid) { e.paid = true; e.payerId = actor.id; e.ticket = randomUUID(); }
+      for (let i = 0; i < openSlots; i++) t.teamReserves.push({ teamId, payerId: actor.id });
+      break;
+    }
+    case "host_add": {
+      hostOnly(); registration();
+      assert(t.teams.some(team => team.id === command.teamId), "Team not found.");
+      assert(!t.entries.some(e => e.userId === command.userId), "That player already joined or was removed. Contact the organiser.");
+      const reserved = t.teamReserves.filter(r => r.teamId === command.teamId).length;
+      assert(active.filter(e => e.teamId === command.teamId).length + reserved < t.teamSize, "This team is full.");
+      // No wallet transfer: the organiser is vouching this player already paid them directly.
+      t.entries.push({ userId: command.userId, name: command.name, teamId: command.teamId, paid: true, offlinePaid: true, ticket: randomUUID() });
+      break;
+    }
+    case "remove_team": {
+      hostOnly(); registration();
+      assert(t.teams.some(team => team.id === command.teamId), "Team not found.");
+      active.filter(e => e.teamId === command.teamId).forEach(e => { refund(e); e.removedReason = "This team was removed by the organiser."; });
+      for (const r of t.teamReserves) if (r.teamId === command.teamId && t.priceKobo) transfers.push({ userId: r.payerId, amount: t.priceKobo, type: "tournament_refund" });
+      t.teamReserves = t.teamReserves.filter(r => r.teamId !== command.teamId);
+      t.teamInvites = t.teamInvites.filter(i => i.teamId !== command.teamId);
+      t.teams = t.teams.filter(team => team.id !== command.teamId);
       break;
     }
     case "start": {
@@ -94,8 +141,12 @@ export function applyCommand(original: Tournament, actor: { id: string; fullName
       assert(t.teams.length >= 2, "At least two teams are needed.");
       assert(t.teams.every(team => active.filter(e => e.teamId === team.id && e.paid).length >= t.minimumPlayers), "Every team needs the minimum number of paid players.");
       assert(active.every(e => e.paid), "Remove unpaid registrations or collect payment before starting.");
+      // Registration is closing — any prepaid slots nobody filled in time are dead ends. Refund them.
+      for (const r of t.teamReserves) if (t.priceKobo) transfers.push({ userId: r.payerId, amount: t.priceKobo, type: "tournament_refund" });
+      t.teamReserves = [];
       if (t.format === "knockout") knockout(t, t.teams.map(team => team.id), 1);
       else if (t.format === "round_robin") league(t, t.teams.map(team => team.id));
+      else if (t.format === "americano") league(t, t.teams.map(team => team.id), t.rounds);
       else {
         for (let group = 1; group <= t.groupCount; group++) {
           const ids = t.teams.filter(team => team.group === group).map(team => team.id);
@@ -111,6 +162,10 @@ export function applyCommand(original: Tournament, actor: { id: string; fullName
       assert(m && m.away, "Match not found or is a bye.");
       assert(!m.complete, "This result is final and cannot be overwritten.");
       assert([command.home, command.away].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 10000), "Enter valid non-negative scores.");
+      if (m.stage === "group") assert(!t.matches.some(x => x.stage === "knockout"),
+        "Group stage is closed now that the knockout bracket has started.");
+      if (t.format === "americano" && m.stage === "group")
+        assert(command.home + command.away === t.matchPoints, `Scores must add up to ${t.matchPoints}.`);
       if (m.stage === "knockout") {
         m.winner = command.home > command.away ? m.home : command.away > command.home ? m.away : command.winner;
         assert(m.winner === m.home || m.winner === m.away, "Choose the tie-break winner.");
@@ -123,15 +178,26 @@ export function applyCommand(original: Tournament, actor: { id: string; fullName
       hostOnly(); assert(t.status === "live", "Tournament is not live.");
       const bracket = t.matches.filter(m => m.stage === "knockout");
       if (!bracket.length) {
-        assert(t.format === "groups_knockout" && t.matches.every(m => m.complete), "Finish all group matches first.");
-        const groups = Array.from({ length: t.groupCount }, (_, i) => standings(t, i + 1));
-        for (const rows of groups) {
+        if (t.format === "americano") {
+          assert(t.matches.some(m => m.stage === "group" && m.complete), "Record at least one group result before cutting to the knockout stage.");
+          const rows = standings(t);
           const a = rows[t.qualifiers - 1], b = rows[t.qualifiers];
-          assert(t.tieBreakOrder || !b || a.points !== b.points || a.scored-a.conceded !== b.scored-b.conceded || a.scored !== b.scored,
-            "Qualification is tied on points, score difference and scores for. A tie-break is required before advancing.");
+          assert(t.tieBreakOrder || !b || a.scored !== b.scored,
+            "Qualification is tied on points scored. A tie-break is required before cutting to the knockout stage.");
+          const ids = rows.slice(0, t.qualifiers).map(r => r.teamId);
+          assert(ids.length >= 2, "At least two teams must qualify for the knockout stage.");
+          knockout(t, ids, 1);
+        } else {
+          assert(t.format === "groups_knockout" && t.matches.every(m => m.complete), "Finish all group matches first.");
+          const groups = Array.from({ length: t.groupCount }, (_, i) => standings(t, i + 1));
+          for (const rows of groups) {
+            const a = rows[t.qualifiers - 1], b = rows[t.qualifiers];
+            assert(t.tieBreakOrder || !b || a.points !== b.points || a.scored-a.conceded !== b.scored-b.conceded || a.scored !== b.scored,
+              "Qualification is tied on points, score difference and scores for. A tie-break is required before advancing.");
+          }
+          const ids = Array.from({ length: t.qualifiers }, (_, rank) => groups.map(rows => rows[rank].teamId)).flat();
+          knockout(t, ids, 1);
         }
-        const ids = Array.from({ length: t.qualifiers }, (_, rank) => groups.map(rows => rows[rank].teamId)).flat();
-        knockout(t, ids, 1);
       } else {
         const round = Math.max(...bracket.map(m => m.round));
         const current = bracket.filter(m => m.round === round);
@@ -157,8 +223,11 @@ export function applyCommand(original: Tournament, actor: { id: string; fullName
       assert(invite, "Invite not found or already resolved.");
       assert(!t.entries.some(e => e.userId === actor.id), "You already joined or were removed. Contact the organiser.");
       assert(active.filter(e => e.teamId === command.teamId).length < t.teamSize, "This team is full.");
-      t.entries.push({ userId: actor.id, name: invite.name, teamId: command.teamId, paid: t.priceKobo === 0,
-        ticket: t.priceKobo === 0 ? randomUUID() : undefined });
+      const reserveIndex = t.teamReserves.findIndex(r => r.teamId === command.teamId);
+      const reserve = reserveIndex >= 0 ? t.teamReserves.splice(reserveIndex, 1)[0] : undefined;
+      if (t.priceKobo > 0 && !reserve) transfers.push({ userId: actor.id, amount: -t.priceKobo, type: "tournament_payment" });
+      t.entries.push({ userId: actor.id, name: invite.name, teamId: command.teamId, paid: true,
+        payerId: reserve?.payerId ?? actor.id, ticket: randomUUID() });
       t.teamInvites = t.teamInvites.filter(i => i !== invite);
       break;
     }
@@ -187,11 +256,14 @@ export function applyCommand(original: Tournament, actor: { id: string; fullName
     }
     case "cancel": {
       hostOnly(); assert(!t.settled && t.status !== "completed", "Completed or settled tournaments cannot be cancelled.");
-      active.forEach(refund); t.status = "cancelled"; break;
+      active.forEach(refund);
+      for (const r of t.teamReserves) if (t.priceKobo) transfers.push({ userId: r.payerId, amount: t.priceKobo, type: "tournament_refund" });
+      t.teamReserves = [];
+      t.status = "cancelled"; break;
     }
     case "settle": {
       hostOnly(); assert(t.status === "completed" && now >= new Date(t.endsAt) && !t.settled, "Settle once, after the completed event ends.");
-      const amount = active.filter(e => e.paid).length * t.priceKobo;
+      const amount = active.filter(e => e.paid && !e.offlinePaid).length * t.priceKobo;
       if (amount) transfers.push({ userId: t.organizerId, amount, type: "tournament_earnings" });
       t.settled = true; break;
     }

@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { createTournament, mutateTournament, unlockTournament, assignTournamentStaff, searchTournamentPlayers, inviteToTeam } from "@/lib/tournaments/repo";
+import { createTournament, mutateTournament, unlockTournament, assignTournamentStaff, searchTournamentPlayers, inviteToTeam, addPlayerDirectly } from "@/lib/tournaments/repo";
 
 const UUID_RE = /^[a-f0-9-]{36}$/i;
 
@@ -41,6 +41,14 @@ export async function inviteToTeamAction(id: string, teamId: string, userId: str
     revalidatePath(`/tournaments/${id}`);
     return { ok: true };
   } catch (error) { return { error: error instanceof Error ? error.message : "Unable to send invite." }; }
+}
+export async function addPlayerDirectlyAction(id: string, teamId: string, userId: string) {
+  try {
+    if (!UUID_RE.test(id) || !UUID_RE.test(teamId) || !UUID_RE.test(userId)) throw new Error("Invalid request.");
+    await addPlayerDirectly(id, teamId, userId);
+    revalidatePath(`/tournaments/${id}`);
+    return { ok: true };
+  } catch (error) { return { error: error instanceof Error ? error.message : "Unable to add player." }; }
 }
 export async function tournamentStaffAction(id: string, handle: string, remove: boolean) {
   try {

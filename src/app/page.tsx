@@ -1,13 +1,11 @@
 import Link from "next/link";
 import Image from "next/image";
-import type { ReactNode } from "react";
-import { getPlatformStats, getUrgentGames, getGamesForUser, listPitches, listAreas } from "@/lib/data/repo";
-import { listTournaments, listMyTournaments } from "@/lib/tournaments/repo";
-import { getCurrentUser } from "@/lib/session";
+import { getPlatformStats, getUrgentGames, listPitches, listAreas } from "@/lib/data/repo";
+import { listTournaments } from "@/lib/tournaments/repo";
 import { formatNaira } from "@/lib/format";
 import { isLiveProduction } from "@/lib/env";
 import { testimonials } from "@/lib/mock/testimonials";
-import { GameCard, GameCardMini } from "@/components/match/game-card";
+import { GameCard } from "@/components/match/game-card";
 import { TournamentCardMini } from "@/components/tournaments/tournament-card-mini";
 import { PitchCard } from "@/components/pitch/pitch-card";
 import { TestimonialCard } from "@/components/ui/testimonial-card";
@@ -31,16 +29,22 @@ import { WaitlistForm } from "@/components/waitlist-form";
 
 export const dynamic = "force-dynamic";
 
+// Real verified venues, featured as partners on the homepage. Linked through
+// the same `/pitches?q=` search the hero's own search form posts to, rather
+// than a hardcoded slug — so a renamed or re-slugged venue never 404s here.
+const PARTNER_VENUES = [
+  { name: "Astro Ikoyi", src: "/partners/astro-ikoyi.png" },
+  { name: "Upbeat", src: "/partners/upbeat.png" },
+  { name: "Playground by LSP", src: "/partners/playground-lsp.png" },
+];
+
 export default async function HomePage() {
-  const user = await getCurrentUser();
-  const [stats, urgent, topPitches, allAreas, publicTournaments, myGames, myTournaments] = await Promise.all([
+  const [stats, urgent, topPitches, allAreas, publicTournaments] = await Promise.all([
     getPlatformStats(),
     getUrgentGames(2),
     listPitches({ sort: "rated" }),
     listAreas(),
     listTournaments(),
-    user ? getGamesForUser(user.id) : Promise.resolve([]),
-    user ? listMyTournaments(user.id) : Promise.resolve([]),
   ]);
   // Only areas with a real venue — never the full static Lagos list.
   const AREAS = allAreas.slice(0, 10);
@@ -48,11 +52,6 @@ export default async function HomePage() {
   const topPitchPhoto = topPitch?.photos?.[0] ?? topPitch?.venue.photos[0];
 
   const now = new Date().getTime();
-  const myReminders = [
-    ...myGames.filter((g) => new Date(g.endsAt).getTime() > now).map((game) => ({ sortKey: game.startsAt, kind: "game" as const, game })),
-    ...myTournaments.map((tournament) => ({ sortKey: tournament.startsAt, kind: "tournament" as const, tournament })),
-  ].sort((a, b) => a.sortKey.localeCompare(b.sortKey)).slice(0, 4);
-
   const openTournaments = publicTournaments
     .filter((t) => t.status === "registration" && new Date(t.startsAt).getTime() > now)
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
@@ -173,46 +172,6 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
-
-      {/* ================= YOUR MATCHDAY — a literal ticket rail, logged-in reminder, only when
-          there's something to remind about. Every tournament entry already gets a torn-stub
-          QR ticket (see board.tsx) — this reuses that same idea so "the thing you're signed
-          up for" reads as one consistent object across the whole product, not a generic card. ================= */}
-      {myReminders.length > 0 && (
-        <section className="band-t py-14">
-          <div className="container-t">
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <p className="flex items-center gap-2 font-display text-[12.5px] font-bold tracking-[2px] text-green">
-                  <span className="live-dot" />
-                  YOUR MATCHDAY
-                </p>
-                <h2 className="mt-1.5 text-[22px] font-bold">Your ticket&apos;s already cut</h2>
-              </div>
-              <Link href="/dashboard" className="flex items-center gap-1.5 text-[13.5px] font-semibold text-green transition hover:gap-2.5">
-                My games <ArrowRightIcon size={15} />
-              </Link>
-            </div>
-
-            <div className="mt-4 flex gap-5 overflow-x-auto pb-3 pt-[36px]">
-              {myReminders.map((item, i) => {
-                const live = item.kind === "game"
-                  ? new Date(item.game.startsAt).getTime() <= now && now < new Date(item.game.endsAt).getTime()
-                  : item.tournament.status === "live";
-                const startsAt = item.kind === "game" ? item.game.startsAt : item.tournament.startsAt;
-                const key = `${item.kind}-${item.kind === "game" ? item.game.id : item.tournament.id}`;
-                return (
-                  <Reveal key={key} delay={i * 70} className="shrink-0">
-                    <TicketCard startsAt={startsAt} accent={item.kind === "game" ? "green" : "orange"} live={live}>
-                      {item.kind === "game" ? <GameCardMini game={item.game} /> : <TournamentCardMini tournament={item.tournament} />}
-                    </TicketCard>
-                  </Reveal>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* ================= AREA TICKER — decorative, reinforces citywide coverage ================= */}
       <div className="marquee-t band-t border-y border-glass-border py-3">
@@ -591,48 +550,45 @@ export default async function HomePage() {
           </Reveal>
         </div>
       </section>
-    </>
-  );
-}
 
-/** A boarding-pass frame around a mini game/tournament card — echoes the literal torn-stub
-    QR ticket every tournament entry already gets (see board.tsx's "Your place" section). */
-function TicketCard({
-  startsAt,
-  accent,
-  live,
-  children,
-}: {
-  startsAt: string;
-  accent: "green" | "orange";
-  live: boolean;
-  children: ReactNode;
-}) {
-  const d = new Date(startsAt);
-  const day = d.toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", day: "2-digit" });
-  const month = d.toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", month: "short" }).toUpperCase();
-  return (
-    <div className="w-[270px] sm:w-[290px]">
-      <div className="relative">
-        <span
-          className={`absolute -top-[30px] left-5 z-10 flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-glass-border bg-bg-card px-2.5 py-1.5 shadow-lg ${
-            accent === "orange" ? "text-orange" : "text-green"
-          }`}
-        >
-          {live && <span className="live-dot" />}
-          <span className="text-[13px] font-extrabold leading-none tabular-nums text-ink">{day}</span>
-          <span className="text-[9px] font-bold uppercase leading-none tracking-wide">{month}</span>
-        </span>
-        {children}
-        <span aria-hidden className="absolute left-0 top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-bg-secondary" />
-        <span aria-hidden className="absolute right-0 top-1/2 h-4 w-4 translate-x-1/2 -translate-y-1/2 rounded-full bg-bg-secondary" />
-      </div>
-      <div
-        aria-hidden
-        className="mt-2 h-[3px] w-full opacity-40"
-        style={{ backgroundImage: "repeating-linear-gradient(90deg, var(--color-ink-muted) 0 4px, transparent 4px 9px)" }}
-      />
-    </div>
+      {/* ================= COURT PARTNERS — closing note, after the ask to play, not before it.
+          Logo and name travel together as one unit so the strip reads as named courts drifting
+          past, not a loose row of marks. ================= */}
+      <section className="border-t border-glass-border py-10">
+        <div className="container-t">
+          <p className="text-center text-[12px] font-bold uppercase tracking-[1.5px] text-ink-muted">
+            In partnership with
+          </p>
+        </div>
+        <div className="marquee-t mt-4">
+          <div className="marquee-t-track">
+            {/* Repeated enough times that the track always overflows the viewport — with
+                only 3 partners, two bare copies barely fill a wide screen, so the loop would
+                reset almost as soon as it started moving. */}
+            {Array.from({ length: 2 }, () => Array.from({ length: 3 }, () => PARTNER_VENUES).flat())
+              .flat()
+              .map((v, i) => (
+              <Link
+                key={`${v.name}-${i}`}
+                href={`/pitches?q=${encodeURIComponent(v.name)}`}
+                className="group flex shrink-0 items-center gap-2.5 px-6"
+              >
+                <Image
+                  src={v.src}
+                  alt=""
+                  width={28}
+                  height={28}
+                  className="h-7 w-7 rounded-md object-contain grayscale transition group-hover:grayscale-0"
+                />
+                <span className="whitespace-nowrap text-[13.5px] font-medium text-ink-soft transition group-hover:text-ink">
+                  {v.name}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+    </>
   );
 }
 

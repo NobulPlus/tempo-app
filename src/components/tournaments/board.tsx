@@ -20,6 +20,11 @@ export function TournamentBoard({ tournament: t, host, staff, unlocked, userId }
   const active = t.entries.filter(e => !e.removedReason);
   const mine = t.entries.find(e => e.userId === userId);
   const registration = t.status === "registration" && new Date() < new Date(t.startsAt);
+  const myTeamUnpaid = mine ? active.filter(e => e.teamId === mine.teamId && !e.paid).length : 0;
+  const myTeamReserved = mine ? t.teamReserves.filter(r => r.teamId === mine.teamId).length : 0;
+  const myTeamOpenSlots = mine ? Math.max(0, t.teamSize - active.filter(e => e.teamId === mine.teamId).length - myTeamReserved) : 0;
+  const myTeamOwed = myTeamUnpaid + myTeamOpenSlots;
+  const shortTeams = t.teams.filter(team => active.filter(e => e.teamId === team.id && e.paid).length < t.minimumPlayers).map(team => team.name);
   const name = (id?: string) => t.teams.find(team => team.id === id)?.name ?? "Bye";
   const run = (command: TournamentCommand) => {
     setMessage("");
@@ -50,16 +55,18 @@ export function TournamentBoard({ tournament: t, host, staff, unlocked, userId }
       const result = await unlockTournamentAction(t.id, String(data.get("code")));
       setFailed(!!result.error); setMessage(result.error ?? "Registration unlocked."); router.refresh();
     })}><h2 className="text-xl font-bold">Private registration</h2><label className="field-t block">Organiser’s access code<input name="code" type="password" required maxLength={100} /></label><button className="btn-t btn-green-t" disabled={pending}>Unlock teams</button></form> : <>
-      {userId && !mine && t.teamInvites.filter(i => i.userId === userId).map(invite => (
-        <section key={invite.teamId} className="card-t glow-brand animate-rise mt-6 border-green/40 p-6">
+      {userId && !mine && t.teamInvites.filter(i => i.userId === userId).map(invite => {
+        const reserved = t.teamReserves.some(r => r.teamId === invite.teamId);
+        const willCharge = !reserved && t.priceKobo > 0;
+        return <section key={invite.teamId} className="card-t glow-brand animate-rise mt-6 border-green/40 p-6">
           <h2 className="text-xl font-bold">You’re invited to join {name(invite.teamId)}</h2>
-          <p className="mt-2 text-ink-soft">A captain or the organiser added you to this team. Accept to join the roster, or decline if this isn’t for you.</p>
+          <p className="mt-2 text-ink-soft">A captain or the organiser added you to this team. {willCharge ? `Accepting charges ${formatNaira(t.priceKobo)} from your wallet.` : "Your spot is already paid for — accepting is free."} Decline if this isn’t for you.</p>
           <div className="mt-4 flex gap-3">
-            <button className="btn-t btn-green-t" disabled={pending} onClick={() => run({ kind: "accept_invite", teamId: invite.teamId })}>Accept</button>
+            <button className="btn-t btn-green-t" disabled={pending} onClick={() => run({ kind: "accept_invite", teamId: invite.teamId })}>{willCharge ? `Accept & pay ${formatNaira(t.priceKobo)}` : "Accept"}</button>
             <button className="btn-t btn-ghost-t" disabled={pending} onClick={() => run({ kind: "decline_invite", teamId: invite.teamId })}>Decline</button>
           </div>
-        </section>
-      ))}
+        </section>;
+      })}
       <Reveal as="section" className="card-t mt-6 p-6">
         <h2 className="text-xl font-bold">Match rules</h2>
         <p className="mt-3 whitespace-pre-wrap text-ink-soft">{t.rules}</p>
@@ -68,17 +75,18 @@ export function TournamentBoard({ tournament: t, host, staff, unlocked, userId }
           {t.substitutionRules && <div className="rounded-xl border border-white/10 bg-white/4 p-3"><p className="text-[11px] font-bold uppercase tracking-[.08em] text-ink-muted">Substitutions</p><p className="mt-1 text-sm">{t.substitutionRules}</p></div>}
           {t.tieBreakRules && <div className="rounded-xl border border-white/10 bg-white/4 p-3 sm:col-span-2"><p className="text-[11px] font-bold uppercase tracking-[.08em] text-ink-muted">Tied matches</p><p className="mt-1 text-sm">{t.tieBreakRules}</p></div>}
         </div>}
-        <p className="mt-4 text-sm text-ink-muted">{t.format === "knockout" ? "Single elimination: every match needs a winner, decided by a tie-break score if level." : `Standings: ${t.winPoints} points per win, ${t.drawPoints} per draw. Ties use score difference, then scores for, then an organiser-recorded tie-break.`}</p>
+        <p className="mt-4 text-sm text-ink-muted">{t.format === "knockout" ? "Single elimination: every match needs a winner, decided by a tie-break score if level." : t.format === "americano" ? `Every match is played to ${t.matchPoints} total points. Cumulative points scored form the leaderboard — the top ${t.qualifiers} teams overall advance to the knockout stage whenever the organiser cuts over.` : `Standings: ${t.winPoints} points per win, ${t.drawPoints} per draw. Ties use score difference, then scores for, then an organiser-recorded tie-break.`}</p>
         {t.tieBreakReason && <p className="mt-3">Tie-break decision: {t.tieBreakReason}</p>}
       </Reveal>
       {mine && <Reveal as="section" className="card-t mt-6 p-6"><h2 className="text-xl font-bold">Your place · {name(mine.teamId)}</h2>
         {mine.removedReason ? <p className="mt-3 text-orange">Removed: {mine.removedReason}. Any payment was returned to the original payer’s wallet.</p> : <>
           <p className="my-3">{mine.paid ? "Payment complete" : "Payment required"}{mine.checkedInAt ? ` · Checked in ${time(mine.checkedInAt)} WAT` : ""}</p>
           {registration && <div className="flex flex-wrap gap-3">{!mine.paid && <button className="btn-t btn-green-t" disabled={pending} onClick={() => run({ kind: "pay", team: false })}>Pay {formatNaira(t.priceKobo)} for myself</button>}
-            {active.some(e => e.teamId === mine.teamId && !e.paid) && <button className="btn-t btn-ghost-t" disabled={pending} onClick={() => run({ kind: "pay", team: true })}>Pay for team · {formatNaira(active.filter(e => e.teamId === mine.teamId && !e.paid).length * t.priceKobo)}</button>}
-            <Link href={`/tournaments/${t.id}/payment`} className="btn-t btn-ghost-t">Add payment credit</Link></div>}
+            {myTeamOwed > 0 && <button className="btn-t btn-ghost-t" disabled={pending} onClick={() => run({ kind: "pay", team: true })}>Pay for team · {formatNaira(myTeamOwed * t.priceKobo)}</button>}
+            <Link href={`/tournaments/${t.id}/payment`} className="btn-t btn-ghost-t">Add payment credit</Link>
+            <button className="btn-t btn-ghost-t text-orange" disabled={pending} onClick={() => { if (confirm("Leave this tournament? Any payment returns to whoever paid for your slot, and you cannot rejoin afterwards — contact the organiser if you change your mind.")) run({ kind: "leave" }); }}>Leave tournament</button></div>}
           {mine.ticket && <div className="animate-rise mt-4 max-w-xs"><CheckInQr code={mine.ticket} label="Your tournament entry" /></div>}
-          <p className="mt-3 text-sm text-ink-soft">Each player gets their own ticket here, including when a teammate pays. Team payment covers current unpaid members only.</p>
+          <p className="mt-3 text-sm text-ink-soft">Every player pays their own spot the moment they join. “Pay for team” prepays the rest of the roster up front, so whoever joins next gets in free until those paid spots run out. Prepaid spots aren’t real players though — the organiser still needs enough people to actually join before the tournament can start.</p>
         </>}
       </Reveal>}
       {host && <Reveal as="section" className="card-t mt-6 space-y-5 p-6"><h2 className="text-xl font-bold">Organiser controls</h2><p className="text-sm text-ink-soft">Share this page’s link with players. For private events, share your access code separately.</p>
@@ -87,13 +95,14 @@ export function TournamentBoard({ tournament: t, host, staff, unlocked, userId }
           {t.format === "groups_knockout" && <label className="field-t">Group<select name="group">{groups.map(g => <option key={g} value={g}>{g}</option>)}</select></label>}
           <button disabled={pending || t.teams.length >= t.teamLimit} className="btn-t btn-green-t">Add team</button>
         </form>}
+        {t.status === "registration" && shortTeams.length > 0 && <p className="text-sm text-orange">{shortTeams.join(", ")} still need{shortTeams.length === 1 ? "s" : ""} more real players to join before you can start — prepaid reserves don’t count toward the {t.minimumPlayers}-player minimum.</p>}
         <div className="flex flex-wrap gap-3">
           {t.status === "registration" && <button className="btn-t btn-green-t" disabled={pending} onClick={() => { if (confirm("Close registration, lock rosters and generate fixtures? All current players must be paid.")) run({ kind: "start" }); }}>Lock teams and generate fixtures</button>}
-          {t.status === "live" && t.format !== "round_robin" && <button className="btn-t btn-green-t" disabled={pending} onClick={() => run({ kind: "advance" })}>Advance completed round / finish final</button>}
+          {t.status === "live" && t.format !== "round_robin" && <button className="btn-t btn-green-t" disabled={pending} onClick={() => run({ kind: "advance" })}>{t.format === "americano" && !t.matches.some(m => m.stage === "knockout") ? `Cut to knockout now (top ${t.qualifiers})` : "Advance completed round / finish final"}</button>}
           {t.status === "completed" && !t.settled && <button className="btn-t btn-green-t" disabled={pending} onClick={() => run({ kind: "settle" })}>Settle earnings after event</button>}
           {!t.settled && ["registration", "live"].includes(t.status) && <button className="btn-t btn-ghost-t" disabled={pending} onClick={() => { if (confirm("Cancel this tournament and refund all player payments to their original payers?")) run({ kind: "cancel" }); }}>Cancel and refund everyone</button>}
         </div>
-        <div><div className="mb-1.5 flex justify-between text-[12px] text-ink-muted"><span>{active.filter(e => e.paid).length} paid · {active.filter(e => e.checkedInAt).length} checked in</span><span className="tabular-nums">{formatNaira(active.filter(e => e.paid).length * t.priceKobo)} collected{t.settled ? " · settled to wallet" : ""}</span></div><FillBar percent={active.length ? Math.round((active.filter(e => e.paid).length / active.length) * 100) : 0} heat={fillHeat(active.filter(e => e.paid).length, Math.max(1, active.length))} /></div>
+        <div><div className="mb-1.5 flex justify-between text-[12px] text-ink-muted"><span>{active.filter(e => e.paid).length} paid{t.teamReserves.length ? ` · ${t.teamReserves.length} reserved` : ""} · {active.filter(e => e.checkedInAt).length} checked in</span><span className="tabular-nums">{formatNaira((active.filter(e => e.paid && !e.offlinePaid).length + t.teamReserves.length) * t.priceKobo)} collected in-app{t.settled ? " · settled to wallet" : ""}</span></div><FillBar percent={active.length ? Math.round((active.filter(e => e.paid).length / active.length) * 100) : 0} heat={fillHeat(active.filter(e => e.paid).length, Math.max(1, active.length))} /></div>
         <details><summary className="cursor-pointer font-bold">Assign check-in staff</summary><p className="mt-3 text-sm text-ink-soft">Staff can scan tickets but cannot manage teams, results or payments. Share this tournament link with them.</p><form className="mt-3 flex flex-wrap items-end gap-3" action={data => updateStaff(String(data.get("handle")), false)}><label className="field-t">Tempo handle<input name="handle" required maxLength={40} placeholder="@handle" /></label><button disabled={pending} className="btn-t btn-ghost-t">Add staff</button></form><ul className="mt-3 space-y-2">{t.checkInStaff?.map(person => <li key={person.userId}>@{person.handle} <button disabled={pending} className="ml-3 text-orange" onClick={() => updateStaff(person.handle, true)}>Remove access</button></li>)}</ul></details>
         {t.status !== "cancelled" && <details><summary className="cursor-pointer font-bold">Player check-in</summary><div className="mt-3 max-w-md"><CheckInScanner disabled={pending} onCode={code => run({ kind: "checkin", code })} /><form className="mt-3 flex gap-3" action={data => run({ kind: "checkin", code: String(data.get("code")) })}><label className="field-t min-w-0 flex-1">Ticket code<input name="code" required /></label><button className="btn-t btn-green-t" disabled={pending}>Check in</button></form></div></details>}
       </Reveal>}
@@ -104,22 +113,30 @@ export function TournamentBoard({ tournament: t, host, staff, unlocked, userId }
           const members = active.filter(e => e.teamId === team.id);
           const captain = !!userId && team.captainId === userId;
           const invited = t.teamInvites.filter(i => i.teamId === team.id);
+          const reserved = t.teamReserves.filter(r => r.teamId === team.id).length;
           return <Reveal as="article" key={team.id} delay={Math.min(i, 8) * 60} className="card-t card-t-hover p-5">
             <div className="flex justify-between gap-3"><h3 className="text-xl font-bold">{team.name}</h3><span className="tabular-nums text-ink-soft">{members.length}/{t.teamSize}</span></div>
             <div className="mt-2"><FillBar percent={Math.round((members.length / t.teamSize) * 100)} heat={fillHeat(members.length, t.teamSize)} /></div>
             <p className="mt-2 text-sm text-ink-soft">{t.format === "groups_knockout" ? `Group ${team.group} · ` : ""}{members.filter(e => e.checkedInAt).length}/{members.length} checked in</p>
-            <ul className="mt-4 space-y-3">{members.map(e => <li key={e.userId} className="border-t border-glass-border pt-3"><div className="flex flex-wrap justify-between gap-2"><span>{e.name}{team.captainId === e.userId ? " · Captain" : ""}</span><span className="text-sm text-ink-soft">{e.checkedInAt ? "Checked in" : e.paid ? "Paid" : "Unpaid"}</span></div>
+            {reserved > 0 && <p className="mt-1 text-sm text-green">{reserved} spot{reserved > 1 ? "s" : ""} already paid for — free to join</p>}
+            <ul className="mt-4 space-y-3">{members.map(e => <li key={e.userId} className="border-t border-glass-border pt-3"><div className="flex flex-wrap justify-between gap-2"><span>{e.name}{team.captainId === e.userId ? " · Captain" : ""}</span><span className="text-sm text-ink-soft">{e.checkedInAt ? "Checked in" : e.paid ? (e.offlinePaid ? "Paid (offline)" : "Paid") : "Unpaid"}</span></div>
               {host && registration && team.captainId !== e.userId && <button className="mt-2 text-sm text-green" disabled={pending} onClick={() => run({ kind: "captain", teamId: team.id, userId: e.userId })}>Assign captain</button>}
               {(host || captain) && registration && <details className="mt-2 text-sm"><summary className="cursor-pointer text-orange">Remove player</summary><form className="mt-2 space-y-2" action={data => run({ kind: "remove", userId: e.userId, reason: String(data.get("reason")) })}><label className="field-t block">Reason (shown to player)<input name="reason" required minLength={5} maxLength={500} /></label><p>Any payment returns to the original payer. This player cannot rejoin this tournament.</p><button className="btn-t btn-ghost-t" disabled={pending}>Remove and refund</button></form></details>}
             </li>)}
             {(host || captain) && invited.map(invite => <li key={invite.userId} className="animate-rise border-t border-glass-border pt-3"><div className="flex flex-wrap justify-between gap-2"><span>{invite.name} <span className="text-ink-muted">· Invited</span></span>{registration && <button className="text-sm text-orange" disabled={pending} onClick={() => run({ kind: "revoke_invite", teamId: team.id, userId: invite.userId })}>Revoke</button>}</div></li>)}</ul>
-            {(host || captain) && registration && members.length + invited.length < t.teamSize && <TeamInviteSearch tournamentId={t.id} teamId={team.id} onInvited={() => router.refresh()} />}
-            {userId && !mine && registration && <button className="btn-t btn-green-t mt-4" disabled={pending || members.length >= t.teamSize} onClick={() => run({ kind: "join", teamId: team.id })}>{members.length >= t.teamSize ? "Team full" : "Join team"}</button>}
+            {(host || captain) && registration && members.length + invited.length < t.teamSize && <TeamInviteSearch tournamentId={t.id} teamId={team.id} onInvited={() => router.refresh()} allowDirectAdd={host} />}
+            {host && registration && <details className="mt-3 text-sm"><summary className="cursor-pointer text-orange">Remove this team</summary>
+              <p className="mt-2 text-ink-soft">Refunds every paid member and any prepaid reserves to whoever paid for them. This can&apos;t be undone.</p>
+              <button className="btn-t btn-ghost-t mt-2" disabled={pending} onClick={() => { if (confirm(`Remove ${team.name} and refund everyone on it?`)) run({ kind: "remove_team", teamId: team.id }); }}>Remove team and refund</button>
+            </details>}
+            {userId && !mine && registration && <button className="btn-t btn-green-t mt-4" disabled={pending || members.length >= t.teamSize} onClick={() => run({ kind: "join", teamId: team.id })}>
+              {members.length >= t.teamSize ? "Team full" : reserved > 0 || t.priceKobo === 0 ? "Join team" : `Join & pay ${formatNaira(t.priceKobo)}`}
+            </button>}
           </Reveal>;
         })}</div>
       </section>
-      {t.matches.some(m => m.stage === "group") && <section className="mt-8"><h2 className="text-2xl font-bold">Standings</h2><div className="mt-4 grid gap-4 lg:grid-cols-2">{groups.map((g, i) => <Reveal as="div" key={g} delay={i * 80} className="card-t overflow-auto p-5"><h3 className="font-bold">{t.format === "round_robin" ? "League table" : `Group ${g}`}</h3><table className="mt-3 w-full text-left text-sm"><thead><tr>{["Team", "P", "W", "D", "L", "Diff", "Pts"].map(h => <th key={h} className="p-2">{h}</th>)}</tr></thead><tbody>{standings(t, g).map(row => <tr key={row.teamId} className="border-t border-glass-border transition-colors hover:bg-glass"><td className="p-2">{row.name}</td><td>{row.played}</td><td>{row.won}</td><td>{row.drawn}</td><td>{row.lost}</td><td>{row.scored-row.conceded}</td><td className="font-bold text-green">{row.points}</td></tr>)}</tbody></table></Reveal>)}</div>
-        {host && t.status === "live" && t.matches.every(m => m.stage === "group" && m.complete) && <details className="card-t mt-4 p-5"><summary className="cursor-pointer">Record a qualification tie-break</summary><form className="mt-4 space-y-3" action={data => {
+      {t.matches.some(m => m.stage === "group") && <section className="mt-8"><h2 className="text-2xl font-bold">{t.format === "americano" ? "Leaderboard" : "Standings"}</h2><div className="mt-4 grid gap-4 lg:grid-cols-2">{groups.map((g, i) => <Reveal as="div" key={g} delay={i * 80} className="card-t overflow-auto p-5"><h3 className="font-bold">{t.format === "round_robin" ? "League table" : t.format === "americano" ? "Leaderboard" : `Group ${g}`}</h3><table className="mt-3 w-full text-left text-sm"><thead><tr>{(t.format === "americano" ? ["Team", "P", "Scored", "Conceded", "Diff"] : ["Team", "P", "W", "D", "L", "Diff", "Pts"]).map(h => <th key={h} className="p-2">{h}</th>)}</tr></thead><tbody>{standings(t, g).map(row => t.format === "americano" ? <tr key={row.teamId} className="border-t border-glass-border transition-colors hover:bg-glass"><td className="p-2">{row.name}</td><td>{row.played}</td><td className="font-bold text-green">{row.scored}</td><td>{row.conceded}</td><td>{row.scored-row.conceded}</td></tr> : <tr key={row.teamId} className="border-t border-glass-border transition-colors hover:bg-glass"><td className="p-2">{row.name}</td><td>{row.played}</td><td>{row.won}</td><td>{row.drawn}</td><td>{row.lost}</td><td>{row.scored-row.conceded}</td><td className="font-bold text-green">{row.points}</td></tr>)}</tbody></table></Reveal>)}</div>
+        {host && t.status === "live" && (t.format === "americano" || t.matches.every(m => m.stage === "group" && m.complete)) && <details className="card-t mt-4 p-5"><summary className="cursor-pointer">Record a qualification tie-break</summary><form className="mt-4 space-y-3" action={data => {
           const order = t.teams.map(team => ({ id: team.id, rank: Number(data.get(team.id)) })).sort((a,b) => a.rank-b.rank);
           if (new Set(order.map(x => x.rank)).size !== order.length) { setFailed(true); setMessage("Give each team a different tie-break rank."); return; }
           run({ kind: "tiebreak", order: order.map(x => x.id), reason: String(data.get("reason")) });
@@ -130,10 +147,12 @@ export function TournamentBoard({ tournament: t, host, staff, unlocked, userId }
         return <Reveal as="article" key={m.id} delay={Math.min(i, 8) * 50} className="card-t card-t-hover p-5"><p className="flex items-center gap-2 text-sm capitalize text-orange">{live && <span className="live-dot" />}{m.stage} · Round {m.round}</p><h3 className="mt-2 font-bold">{name(m.home)} vs {name(m.away)}</h3>
         {m.startsAt && <p className="mt-2 text-sm">{time(m.startsAt)} WAT · {m.court}</p>}
         {m.complete ? <p className="mt-3 text-lg text-green">{m.away ? `${m.homeScore} – ${m.awayScore}` : "Automatic bye"}{m.winner ? ` · ${name(m.winner)} advances` : ""}</p> : <p className="mt-3 text-ink-muted">{live ? "Playing now" : "Awaiting result"}</p>}
-        {host && !m.complete && t.status === "live" && <>
+        {m.stage === "group" && !m.complete && t.matches.some(x => x.stage === "knockout") && <p className="mt-3 text-sm text-ink-muted">Round skipped — the event moved to the knockout stage.</p>}
+        {host && !m.complete && t.status === "live" && !(m.stage === "group" && t.matches.some(x => x.stage === "knockout")) && <>
           <details className="mt-4"><summary className="cursor-pointer text-sm">Schedule match</summary><form className="mt-3 space-y-3" action={data => run({ kind: "schedule", matchId: m.id, startsAt: `${data.get("startsAt")}:00+01:00`, court: String(data.get("court")) })}><label className="field-t block">Start (WAT)<input type="datetime-local" name="startsAt" required /></label><label className="field-t block">Court / pitch<input name="court" required maxLength={80} defaultValue={m.court} /></label><button className="btn-t btn-ghost-t" disabled={pending}>Save schedule</button></form></details>
           <form className="mt-4 space-y-3" action={data => { if (confirm("Confirm this final result? Saved results cannot be changed.")) run({ kind: "result", matchId: m.id, home: Number(data.get("home")), away: Number(data.get("away")), winner: String(data.get("winner") || "") || undefined }); }}>
-            <div className="grid grid-cols-2 gap-3"><label className="field-t">{name(m.home)} score<input name="home" type="number" min={0} max={10000} required /></label><label className="field-t">{name(m.away)} score<input name="away" type="number" min={0} max={10000} required /></label></div>
+            <div className="grid grid-cols-2 gap-3"><label className="field-t">{name(m.home)} {t.format === "americano" ? "points" : "score"}<input name="home" type="number" min={0} max={10000} required /></label><label className="field-t">{name(m.away)} {t.format === "americano" ? "points" : "score"}<input name="away" type="number" min={0} max={10000} required /></label></div>
+            {t.format === "americano" && m.stage === "group" && <p className="text-sm text-ink-muted">Scores must add up to {t.matchPoints}.</p>}
             {m.stage === "knockout" && <label className="field-t block">Tie-break winner (only for equal scores)<select name="winner"><option value="">No tie-break</option><option value={m.home}>{name(m.home)}</option><option value={m.away}>{name(m.away)}</option></select></label>}
             <button className="btn-t btn-green-t" disabled={pending}>Confirm result</button>
           </form>
