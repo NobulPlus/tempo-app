@@ -35,6 +35,15 @@ const LINKS = [
   { href: "/squads", label: "Squads", Icon: GroupIcon },
 ];
 
+function isMembershipActive(user: PlayerProfile | null): boolean {
+  if (!user) return false;
+  const now = new Date();
+  return Boolean(
+    (user.playerMembershipExpiresAt && new Date(user.playerMembershipExpiresAt) > now) ||
+      (user.hostMembershipExpiresAt && new Date(user.hostMembershipExpiresAt) > now),
+  );
+}
+
 export function Nav({
   user,
   isDemo,
@@ -121,6 +130,23 @@ export function Nav({
                   <WalletIcon size={14} className="text-green" />
                   {formatNaira(walletBalanceKobo, { compact: true })}
                 </Link>
+                {isMembershipActive(user) ? (
+                  <Link
+                    href="/membership"
+                    className="hidden items-center gap-1.5 rounded-full border border-green/35 bg-green/10 px-3 py-[7px] text-[13px] font-semibold text-green transition hover:bg-green/16 sm:flex"
+                  >
+                    <StarIcon size={14} />
+                    Member
+                  </Link>
+                ) : (
+                  <Link
+                    href="/membership"
+                    className="hidden items-center gap-1.5 rounded-full border border-glass-border bg-glass px-3 py-[7px] text-[13px] font-semibold text-ink-soft transition hover:border-green/35 hover:text-ink sm:flex"
+                  >
+                    <StarIcon size={14} className="text-green" />
+                    Go Pro
+                  </Link>
+                )}
                 <span className="hidden sm:block">
                   <NotificationBell isDemo={isDemo} notifications={notifications} />
                 </span>
@@ -237,6 +263,17 @@ export function Nav({
                     Wallet
                   </span>
                   <span className="text-green">{formatNaira(walletBalanceKobo, { compact: true })}</span>
+                </Link>
+                <Link
+                  href="/membership"
+                  onClick={() => setOpen(false)}
+                  className="flex items-center justify-between rounded-xl px-4 py-3.5 text-[15px] text-ink-soft transition hover:bg-glass"
+                >
+                  <span className="flex items-center gap-2">
+                    <StarIcon size={18} className="text-green" />
+                    Membership
+                  </span>
+                  {isMembershipActive(user) && <span className="text-green">Active</span>}
                 </Link>
                 <Link
                   href="/account"

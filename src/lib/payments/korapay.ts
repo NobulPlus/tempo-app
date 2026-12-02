@@ -115,7 +115,7 @@ function extractTempoReference(data: unknown): string | null {
   ];
 
   for (const candidate of candidates) {
-    if (typeof candidate === "string" && /^(TOPUP|BKG|HST|GPY|GBL)-/.test(candidate)) {
+    if (typeof candidate === "string" && /^(TOPUP|BKG|HST|GPY|GBL|MBR)-/.test(candidate)) {
       return candidate;
     }
   }

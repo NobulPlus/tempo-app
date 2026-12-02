@@ -36,6 +36,15 @@ const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
 async function AreaLinks() {
   const areas = await listAreas();
   const byArea = await Promise.all(areas.map((area) => listPitches({ area })));
+  // listAreas() reads distinct venue.area values, independent of whether that
+  // venue still has any active pitch — a fully delisted venue (e.g. Upbeat)
+  // otherwise leaves its area as a heading with nothing underneath it.
+  const nonEmpty = areas
+    .map((area, i) => ({ area, pitches: byArea[i] }))
+    .filter((a) => a.pitches.length > 0)
+    .sort((a, b) => b.pitches.length - a.pitches.length);
+
+  if (nonEmpty.length === 0) return null;
 
   return (
     <div className="band-t border-t border-glass-border py-14">
@@ -44,11 +53,11 @@ async function AreaLinks() {
           PLAY SPORTS BY AREA
         </h4>
         <div className="grid grid-cols-2 gap-x-8 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
-          {areas.map((area, i) => (
+          {nonEmpty.map(({ area, pitches }) => (
             <div key={area}>
               <div className="mb-2.5 text-[13.5px] font-bold text-ink">Play sports in {area}</div>
               <ul className="flex flex-col gap-1.5">
-                {byArea[i].slice(0, 4).map((p) => (
+                {pitches.slice(0, 4).map((p) => (
                   <li key={p.id}>
                     <Link
                       href={`/pitches/${p.slug}`}

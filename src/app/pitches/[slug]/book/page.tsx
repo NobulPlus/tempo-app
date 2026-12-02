@@ -61,7 +61,10 @@ export default async function BookPage({
   }
 
   const { pitch } = slot;
-  const { feeKobo: serviceFeeKobo, totalKobo } = computeBookingTotal(slot.priceKobo);
+  const playerMembershipActive = Boolean(
+    user.playerMembershipExpiresAt && new Date(user.playerMembershipExpiresAt) > new Date(),
+  );
+  const { feeKobo: serviceFeeKobo, totalKobo } = computeBookingTotal(slot.priceKobo, playerMembershipActive);
   const walletBalanceKobo = await getWalletBalance(user.id);
 
   return (
@@ -108,7 +111,12 @@ export default async function BookPage({
                 <dd>{formatNaira(slot.priceKobo)}</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-ink-soft">Tempo service fee</dt>
+                <dt className="text-ink-soft">
+                  Tempo service fee
+                  {playerMembershipActive && (
+                    <span className="ml-1.5 text-[12px] font-semibold text-green">— waived (Player membership)</span>
+                  )}
+                </dt>
                 <dd>{formatNaira(serviceFeeKobo)}</dd>
               </div>
               <div className="flex justify-between border-t border-white/10 pt-2.5 text-[17px] font-extrabold">

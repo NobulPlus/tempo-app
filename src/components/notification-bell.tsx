@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { BellIcon, FlameIcon, CheckIcon, ClockIcon, UsersIcon } from "./icons";
+import { BellIcon, FlameIcon, CheckIcon, ClockIcon, UsersIcon, StarIcon } from "./icons";
 import { notifications as initialNotifications, type NotificationType } from "@/lib/mock/notifications";
 import { markNotificationsReadAction } from "@/app/actions";
 import type { UserNotification, UserNotificationKind } from "@/lib/types";
@@ -22,6 +22,7 @@ const ICON: Record<NotificationType | UserNotificationKind, typeof BellIcon> = {
   tier_promoted: FlameIcon,
   squad_game_scheduled: UsersIcon,
   squad_invite_accepted: UsersIcon,
+  membership: StarIcon,
 };
 
 function timeAgo(iso: string): string {

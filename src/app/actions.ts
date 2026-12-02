@@ -1191,6 +1191,148 @@ export async function initiateWalletTopupAction(
   redirect(result.link);
 }
 
+/* ----------------------------------------------------------- membership -- */
+
+const MEMBERSHIP_PRICE_KOBO: Record<"player" | "host", number> = {
+  player: 2_500_000, // ₦25,000
+  host: 3_500_000, // ₦35,000
+};
+
+const membershipPurchaseSchema = z.object({
+  plan: z.enum(["player", "host"]),
+  provider: z.enum(["korapay", "flutterwave"]).default("korapay"),
+});
+
+/**
+ * Manual renewal only — no card tokenization exists anywhere in this
+ * codebase (Korapay/Flutterwave here are hosted-checkout + webhook-verify
+ * only), so "subscribe" and "renew" are the same one-time-checkout flow,
+ * same shape as initiateWalletTopupAction above. The pending row is
+ * inserted via the service-role admin client (same pattern
+ * action_payment_intents uses in startExactPayment), not a user-scoped
+ * client — membership_payments has no insert policy for `authenticated`.
+ */
+export async function purchaseMembershipAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "AUTH_REQUIRED" };
+
+  const parsed = membershipPurchaseSchema.safeParse({
+    plan: formData.get("plan"),
+    provider: formData.get("provider") ?? undefined,
+  });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Choose a membership plan." };
+  }
+  const { plan, provider } = parsed.data;
+  const amountKobo = MEMBERSHIP_PRICE_KOBO[plan];
+  const reference = `MBR-${generateReference().replace("TMP-", "")}`;
+
+  if (!isSupabaseConfigured()) {
+    // Demo mode: no real gateway to redirect to — activate instantly, same
+    // fast-path initiateWalletTopupAction takes above.
+    const s = store();
+    const profile = s.profiles.find((p) => p.id === user.id);
+    if (profile) {
+      const column = plan === "player" ? "playerMembershipExpiresAt" : "hostMembershipExpiresAt";
+      const current = profile[column] ? new Date(profile[column] as string) : null;
+      const base = current && current > new Date() ? current : new Date();
+      profile[column] = new Date(base.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    }
+    revalidatePath("/", "layout");
+    redirect("/membership?purchase=success");
+  }
+
+  if (provider === "korapay" && !isKorapayConfigured()) {
+    return { ok: false, error: "Korapay is not configured yet." };
+  }
+  if (provider === "flutterwave" && !isFlutterwaveConfigured()) {
+    return { ok: false, error: "Flutterwave is not configured yet." };
+  }
+
+  const sb = await createClient();
+  const {
+    data: { user: authUser },
+  } = await sb.auth.getUser();
+  if (!authUser?.email) return { ok: false, error: "Your account has no email on file." };
+
+  const admin = createAdminClient();
+  const { error: insertError } = await admin.from("membership_payments").insert({
+    reference,
+    user_id: user.id,
+    plan,
+    amount_kobo: amountKobo,
+    provider,
+  });
+  if (insertError) return { ok: false, error: friendlyPaymentSetupError(insertError.message) };
+
+  const site = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+  const planLabel = plan === "player" ? "Player" : "Host";
+  const result =
+    provider === "korapay"
+      ? await initializeKorapayPayment({
+          reference,
+          amountKobo,
+          email: authUser.email,
+          name: user.fullName,
+          redirectUrl: `${site}/wallet/callback?provider=korapay&tempo_reference=${encodeURIComponent(reference)}`,
+          notificationUrl: `${site}/api/webhooks/korapay`,
+          narration: `Tempo ${planLabel} membership`,
+          metadata: { kind: "membership" },
+        })
+      : await initializeFlutterwavePayment({
+          reference,
+          amountKobo,
+          email: authUser.email,
+          name: user.fullName,
+          redirectUrl: `${site}/wallet/callback`,
+          title: `Tempo ${planLabel} membership`,
+          description: `30 days of Tempo ${planLabel} membership`,
+          metadata: { kind: "membership" },
+        });
+  if (!result.ok) return { ok: false, error: result.error };
+
+  redirect(result.link);
+}
+
+export async function claimMembershipCreditAction(_prev: ActionState, _formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "AUTH_REQUIRED" };
+
+  if (!isSupabaseConfigured()) {
+    const s = store();
+    const balance = (s.wallets[user.id] ?? 0) + 2_500_000;
+    s.wallets[user.id] = balance;
+    s.walletTransactions.push({
+      id: `wt-${Date.now()}`,
+      userId: user.id,
+      type: "membership_credit",
+      status: "completed",
+      amountKobo: 2_500_000,
+      balanceAfterKobo: balance,
+      reference: `membership-credit:${user.id}:${new Date().toISOString().slice(0, 7)}`,
+      provider: "demo",
+      providerRef: null,
+      bookingId: null,
+      gameId: null,
+      createdAt: new Date().toISOString(),
+    });
+    revalidatePath("/membership");
+    revalidatePath("/wallet");
+    return { ok: true, message: "₦25,000 credited to your wallet." };
+  }
+
+  const sb = await createClient();
+  const { error } = await sb.rpc("claim_monthly_membership_credit");
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/membership");
+  revalidatePath("/wallet");
+  return { ok: true, message: "₦25,000 credited to your wallet." };
+}
+
 const verifyTopupSchema = z.object({
   reference: z.string().startsWith("TOPUP-"),
 });

@@ -55,6 +55,7 @@ export function FinanceBoard({
         <Stat label="Venue paid out" value={formatNaira(summary.totalVenuePaidOutKobo)} />
         <Stat label="Platform fee ledger" value={formatNaira(summary.totalPlatformFeeLedgerKobo)} tone="text-green" />
         <Stat label="Est. service-fee revenue" value={formatNaira(summary.serviceFeeRevenueKobo)} tone="text-green" />
+        <Stat label="Membership revenue" value={formatNaira(summary.totalMembershipRevenueKobo)} tone="text-green" />
       </div>
 
       <div className="mt-6 card-t p-4">
@@ -135,6 +136,7 @@ const TXN_LABELS: Record<WalletTransactionAdminRow["type"], string> = {
   host_withdrawal_reversal: "Host payout restored",
   reward_credit: "Reward credit",
   host_perk_credit: "Host tier credit",
+  membership_credit: "Membership free game credit",
 };
 
 function TransactionRow({ txn }: { txn: WalletTransactionAdminRow }) {

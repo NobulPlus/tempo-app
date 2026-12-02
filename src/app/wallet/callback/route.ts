@@ -4,6 +4,7 @@ import { verifyFlutterwaveTransaction } from "@/lib/payments/flutterwave";
 import { verifyKorapayTransaction } from "@/lib/payments/korapay";
 import { completeVerifiedWalletTopup } from "@/lib/payments/wallet";
 import { completeVerifiedActionPayment } from "@/lib/payments/action-payments";
+import { completeVerifiedMembershipPayment } from "@/lib/payments/membership";
 
 /**
  * Where Flutterwave sends the browser back after checkout. A Route Handler,
@@ -56,12 +57,19 @@ export async function GET(request: NextRequest) {
         providerRef: transactionId,
         raw: verified.raw,
       })
-    : await completeVerifiedActionPayment({
-        reference: verified.txRef,
-        amountKobo: verified.amountKobo,
-        providerRef: transactionId,
-        raw: verified.raw,
-      });
+    : verified.txRef.startsWith("MBR-")
+      ? await completeVerifiedMembershipPayment({
+          reference: verified.txRef,
+          amountKobo: verified.amountKobo,
+          providerRef: transactionId,
+          raw: verified.raw,
+        })
+      : await completeVerifiedActionPayment({
+          reference: verified.txRef,
+          amountKobo: verified.amountKobo,
+          providerRef: transactionId,
+          raw: verified.raw,
+        });
 
   if (!completed.ok) {
     return errorRedirect(request, completed.error);
@@ -93,12 +101,19 @@ async function handleKorapayCallback(request: NextRequest) {
         providerRef: verified.providerRef,
         raw: verified.raw,
       })
-    : await completeVerifiedActionPayment({
-        reference: tempoPaymentReference,
-        amountKobo: verified.amountKobo,
-        providerRef: verified.providerRef,
-        raw: verified.raw,
-      });
+    : tempoPaymentReference.startsWith("MBR-")
+      ? await completeVerifiedMembershipPayment({
+          reference: tempoPaymentReference,
+          amountKobo: verified.amountKobo,
+          providerRef: verified.providerRef,
+          raw: verified.raw,
+        })
+      : await completeVerifiedActionPayment({
+          reference: tempoPaymentReference,
+          amountKobo: verified.amountKobo,
+          providerRef: verified.providerRef,
+          raw: verified.raw,
+        });
 
   if (!completed.ok) {
     return errorRedirect(request, completed.error);
@@ -107,8 +122,12 @@ async function handleKorapayCallback(request: NextRequest) {
   return NextResponse.redirect(new URL(paymentSuccessPath(completed), request.url));
 }
 
-function paymentSuccessPath(completed: { ok: true } | { ok: true; redirectPath: string }) {
-  return "redirectPath" in completed ? completed.redirectPath : "/wallet?topup=success";
+function paymentSuccessPath(
+  completed: { ok: true } | { ok: true; redirectPath: string } | { ok: true; plan: "player" | "host" },
+) {
+  if ("redirectPath" in completed) return completed.redirectPath;
+  if ("plan" in completed) return "/membership?purchase=success";
+  return "/wallet?topup=success";
 }
 
 function errorRedirect(request: NextRequest, reason: string) {

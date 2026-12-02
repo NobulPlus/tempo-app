@@ -116,6 +116,7 @@ const TXN_LABELS: Record<WalletTransaction["type"], string> = {
   host_withdrawal_reversal: "Host payout restored",
   reward_credit: "Reward credit",
   host_perk_credit: "Host tier credit",
+  membership_credit: "Membership free game credit",
 };
 
 function TransactionRow({ txn }: { txn: WalletTransaction }) {

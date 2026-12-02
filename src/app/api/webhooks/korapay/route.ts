@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { verifyKorapayTransaction } from "@/lib/payments/korapay";
 import { completeVerifiedWalletTopup } from "@/lib/payments/wallet";
 import { completeVerifiedActionPayment } from "@/lib/payments/action-payments";
+import { completeVerifiedMembershipPayment } from "@/lib/payments/membership";
 
 /**
  * Durable Korapay wallet top-up confirmation. Korapay signs the webhook with
@@ -51,12 +52,19 @@ export async function POST(request: Request) {
         raw: verified.raw,
         sendReceipt: false,
       })
-    : await completeVerifiedActionPayment({
-        reference,
-        amountKobo: verified.amountKobo,
-        providerRef: verified.providerRef,
-        raw: verified.raw,
-      });
+    : reference.startsWith("MBR-")
+      ? await completeVerifiedMembershipPayment({
+          reference,
+          amountKobo: verified.amountKobo,
+          providerRef: verified.providerRef,
+          raw: verified.raw,
+        })
+      : await completeVerifiedActionPayment({
+          reference,
+          amountKobo: verified.amountKobo,
+          providerRef: verified.providerRef,
+          raw: verified.raw,
+        });
 
   if (!completed.ok) {
     return NextResponse.json({ error: completed.error }, { status: 500 });
@@ -98,7 +106,7 @@ function extractTempoReference(data: Record<string, unknown>) {
     data.tx_ref,
     data.transaction_reference,
     data.reference,
-  ].find((value) => typeof value === "string" && /^(TOPUP|BKG|HST|GPY|GBL)-/.test(value)) as string | undefined;
+  ].find((value) => typeof value === "string" && /^(TOPUP|BKG|HST|GPY|GBL|MBR)-/.test(value)) as string | undefined;
 }
 
 function stringValue(value: unknown) {

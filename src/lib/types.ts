@@ -33,7 +33,8 @@ export type WalletTxnType =
   | "host_withdrawal"
   | "host_withdrawal_reversal"
   | "reward_credit"
-  | "host_perk_credit";
+  | "host_perk_credit"
+  | "membership_credit";
 export type WalletTxnStatus = "pending" | "completed" | "failed";
 
 export interface WalletTransaction {
@@ -300,6 +301,10 @@ export interface PlayerProfile {
   /** Set only by recompute_host_tier() — never client-writable. Derived from
    * games hosted in the trailing 30 days. */
   hostTier: HostTier;
+  /** Set only by complete_membership_payment() — never client-writable.
+   * "Active" = not null and in the future; always check live, never cache. */
+  playerMembershipExpiresAt: string | null;
+  hostMembershipExpiresAt: string | null;
 }
 
 /** Bronze/silver/gold/elite, based on games hosted in a rolling 30-day
@@ -455,7 +460,7 @@ export interface MessageReport {
   reportedUser?: Pick<PlayerProfile, "fullName" | "handle">;
 }
 
-export type UserNotificationKind = "payment" | "waitlist_promoted" | "host_earnings" | "payout" | "game" | "system" | "booking" | "reward_earned" | "tier_promoted" | "squad_game_scheduled" | "squad_invite_accepted";
+export type UserNotificationKind = "payment" | "waitlist_promoted" | "host_earnings" | "payout" | "game" | "system" | "booking" | "reward_earned" | "tier_promoted" | "squad_game_scheduled" | "squad_invite_accepted" | "membership";
 
 export interface Squad {
   id: string;

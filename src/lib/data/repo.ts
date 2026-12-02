@@ -894,13 +894,15 @@ function applyGameQuery(all: GameFull[], query: GameQuery): GameFull[] {
     })
     .sort((a, b) => {
       // Chronological order is still what makes this listing useful, so it
-      // stays the primary key. Gold/elite "priority placement" only kicks
-      // in as a secondary sort within the same calendar day — a Bronze
-      // host's game starting in an hour never gets buried behind a Gold
-      // host's game next week.
+      // stays the primary key. Host membership's "featured placement" and
+      // gold/elite tier placement only kick in as secondary sorts within the
+      // same calendar day — a Bronze host's game starting in an hour never
+      // gets buried behind a Gold host's game next week.
       const dayA = a.startsAt.slice(0, 10);
       const dayB = b.startsAt.slice(0, 10);
       if (dayA !== dayB) return dayA.localeCompare(dayB);
+      const membershipDiff = Number(isHostMembershipActive(b.host)) - Number(isHostMembershipActive(a.host));
+      if (membershipDiff !== 0) return membershipDiff;
       const tierDiff = HOST_TIER_WEIGHT[b.host.hostTier] - HOST_TIER_WEIGHT[a.host.hostTier];
       if (tierDiff !== 0) return tierDiff;
       return a.startsAt.localeCompare(b.startsAt);
@@ -908,6 +910,10 @@ function applyGameQuery(all: GameFull[], query: GameQuery): GameFull[] {
 }
 
 const HOST_TIER_WEIGHT: Record<string, number> = { elite: 3, gold: 2, silver: 1, bronze: 0 };
+
+function isHostMembershipActive(host: PlayerProfile): boolean {
+  return Boolean(host.hostMembershipExpiresAt && new Date(host.hostMembershipExpiresAt) > new Date());
+}
 
 export async function getGameBySlug(slug: string): Promise<GameFull | null> {
   if (!demoMode()) {
@@ -1062,6 +1068,11 @@ function demoRefundGameParticipant(userId: string, refundKobo: number, type: "ga
 
 /** Promotes the next waitlisted player (if any) and tries to charge them —
  * demo-mode counterpart to the SQL promote_next_waitlisted() helper. */
+function isPlayerMembershipActiveFor(userId: string, profiles: PlayerProfile[]): boolean {
+  const profile = profiles.find((p) => p.id === userId);
+  return Boolean(profile?.playerMembershipExpiresAt && new Date(profile.playerMembershipExpiresAt) > new Date());
+}
+
 function demoPromoteNextWaitlisted(gameId: string) {
   const s = store();
   const game = s.games.find((g) => g.id === gameId);
@@ -1078,7 +1089,12 @@ function demoPromoteNextWaitlisted(gameId: string) {
 
   const next = s.participants
     .filter((p) => p.gameId === gameId && p.status === "waitlist")
-    .sort((a, b) => a.joinedAt.localeCompare(b.joinedAt))[0];
+    .sort((a, b) => {
+      const memberA = isPlayerMembershipActiveFor(a.userId, s.profiles);
+      const memberB = isPlayerMembershipActiveFor(b.userId, s.profiles);
+      if (memberA !== memberB) return memberA ? -1 : 1;
+      return a.joinedAt.localeCompare(b.joinedAt);
+    })[0];
 
   if (!next) {
     if (game.status === "locked") game.status = "open";
@@ -1606,8 +1622,15 @@ export async function acceptGameSlotTransfer(
  * independently in SQL — this is for display, and must stay in sync. */
 export const SERVICE_FEE_RATE = 0.05;
 
-export function computeBookingTotal(priceKobo: number): { feeKobo: number; totalKobo: number } {
-  const feeKobo = Math.round(priceKobo * SERVICE_FEE_RATE);
+/** `playerMembershipActive` waives the fee for display parity with the
+ * equivalent check in create_booking()/start_external_slot_payment()/
+ * complete_action_payment_legacy() — the real enforcement lives in SQL,
+ * this is just so the confirm-booking page doesn't show a stale ₦ figure. */
+export function computeBookingTotal(
+  priceKobo: number,
+  playerMembershipActive = false,
+): { feeKobo: number; totalKobo: number } {
+  const feeKobo = playerMembershipActive ? 0 : Math.round(priceKobo * SERVICE_FEE_RATE);
   return { feeKobo, totalKobo: priceKobo + feeKobo };
 }
 
@@ -1645,7 +1668,11 @@ export async function createBooking(
   if (new Date(slot.startsAt).getTime() <= Date.now())
     return { ok: false, error: "That time has already passed." };
 
-  const { totalKobo } = computeBookingTotal(slot.priceKobo);
+  const bookerProfile = s.profiles.find((p) => p.id === userId);
+  const bookerMembershipActive = Boolean(
+    bookerProfile?.playerMembershipExpiresAt && new Date(bookerProfile.playerMembershipExpiresAt) > new Date(),
+  );
+  const { totalKobo } = computeBookingTotal(slot.priceKobo, bookerMembershipActive);
   const balance = s.wallets[userId] ?? 0;
   if (balance < totalKobo) {
     return { ok: false, error: "Not enough wallet balance for this booking." };
@@ -1983,6 +2010,7 @@ export interface FinanceSummary {
   totalVenuePaidOutKobo: number;
   totalPlatformFeeLedgerKobo: number;
   serviceFeeRevenueKobo: number;
+  totalMembershipRevenueKobo: number;
 }
 
 /** Computed from wallet_transactions, not a new table — same "honest
@@ -2004,14 +2032,16 @@ export async function getFinanceSummary(): Promise<FinanceSummary> {
       totalVenuePaidOutKobo: 0,
       totalPlatformFeeLedgerKobo: 0,
       serviceFeeRevenueKobo: 0,
+      totalMembershipRevenueKobo: 0,
     };
   }
 
   const sb = await createClient();
-  const [{ data: wallets }, { data: txns }, { data: settlements }] = await Promise.all([
+  const [{ data: wallets }, { data: txns }, { data: settlements }, { data: memberships }] = await Promise.all([
     sb.from("wallets").select("balance_kobo"),
     sb.from("wallet_transactions").select("type, amount_kobo, status").eq("status", "completed"),
     sb.from("venue_settlements").select("status, venue_amount_kobo, platform_fee_kobo, available_at"),
+    sb.from("membership_payments").select("amount_kobo").eq("status", "completed"),
   ]);
 
   const totalWalletLiabilityKobo = (wallets ?? []).reduce((sum, w) => sum + (w.balance_kobo as number), 0);
@@ -2077,6 +2107,7 @@ export async function getFinanceSummary(): Promise<FinanceSummary> {
     serviceFeeRevenueKobo: Math.round(
       (totalBookingPaymentVolumeKobo * SERVICE_FEE_RATE) / (1 + SERVICE_FEE_RATE),
     ),
+    totalMembershipRevenueKobo: (memberships ?? []).reduce((sum, m) => sum + (m.amount_kobo as number), 0),
   };
 }
 

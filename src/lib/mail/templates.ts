@@ -370,6 +370,42 @@ View details: ${input.viewUrl}${textFooter()}`;
   return { subject: `Kicking off in ${label} — ${input.title}`, html, text };
 }
 
+export function membershipExpiryReminderEmail(input: {
+  fullName: string;
+  plan: "player" | "host";
+  expiresAtISO: string;
+}): EmailContent {
+  const firstName = input.fullName.split(" ")[0];
+  const planLabel = input.plan === "player" ? "Player" : "Host";
+  const url = `${site()}/membership`;
+  const when = formatDayShort(input.expiresAtISO);
+
+  const html = emailLayout({
+    previewText: `Your Tempo ${planLabel} membership expires ${when}`,
+    ctaLabel: "Renew membership",
+    ctaUrl: url,
+    bodyHtml: `
+      <p style="margin:0;">Hey ${firstName},</p>
+      <p style="margin:12px 0 0;">Your Tempo ${planLabel} membership expires soon. Renew before then to keep your perks without a gap.</p>
+      ${highlightBox([
+        ["Plan", `Tempo ${planLabel}`],
+        ["Expires", when],
+      ])}
+    `,
+  });
+
+  const text = `Hey ${firstName},
+
+Your Tempo ${planLabel} membership expires soon. Renew before then to keep your perks without a gap.
+
+Plan: Tempo ${planLabel}
+Expires: ${when}
+
+Renew membership: ${url}${textFooter()}`;
+
+  return { subject: `Your Tempo ${planLabel} membership expires ${when}`, html, text };
+}
+
 export function gameCancelledEmail(input: {
   fullName: string;
   title: string;

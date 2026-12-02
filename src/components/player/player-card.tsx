@@ -211,6 +211,28 @@ export function HostTierBadge({ tier }: { tier: HostTier }) {
   );
 }
 
+/** Shown whenever either membership track is currently active — doesn't
+ * distinguish Player vs Host here, just signals "this is a paying member". */
+export function MembershipBadge({
+  playerExpiresAt,
+  hostExpiresAt,
+}: {
+  playerExpiresAt: string | null;
+  hostExpiresAt: string | null;
+}) {
+  const now = new Date();
+  const active =
+    (playerExpiresAt && new Date(playerExpiresAt) > now) || (hostExpiresAt && new Date(hostExpiresAt) > now);
+  if (!active) return null;
+
+  return (
+    <div className="flex items-center gap-1.5 rounded-xl border border-green/35 bg-green/10 px-3 py-2">
+      <StarIcon size={13} className="text-green" />
+      <span className="text-[12.5px] font-bold text-green">Tempo Member</span>
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------ full card --- */
 
 const POSITION_LABEL: Record<string, string> = {
@@ -294,6 +316,10 @@ export function PlayerCard({ player }: { player: PlayerProfile }) {
       <div className="relative mt-3 flex flex-col gap-2">
         <StreakBadge weeks={player.streakWeeks} longest={player.longestStreakWeeks} />
         <HostTierBadge tier={player.hostTier} />
+        <MembershipBadge
+          playerExpiresAt={player.playerMembershipExpiresAt}
+          hostExpiresAt={player.hostMembershipExpiresAt}
+        />
       </div>
     </div>
   );

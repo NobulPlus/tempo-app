@@ -106,6 +106,12 @@ function UserModerationRow({ profile }: { profile: PlayerProfile }) {
           {!profile.suspended && (profile.punctualityScore < 80 || (profile.peerRating ?? 5) < 4) && (
             <span className="chip-t !border-gold/35 !bg-gold/12 !text-gold">Trust watch</span>
           )}
+          {profile.playerMembershipExpiresAt && new Date(profile.playerMembershipExpiresAt) > new Date() && (
+            <span className="chip-t !border-green/35 !bg-green/12 !text-green">Player member</span>
+          )}
+          {profile.hostMembershipExpiresAt && new Date(profile.hostMembershipExpiresAt) > new Date() && (
+            <span className="chip-t !border-green/35 !bg-green/12 !text-green">Host member</span>
+          )}
         </div>
         <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-ink-muted">
           <span>@{profile.handle}</span>
