@@ -34,7 +34,7 @@ export const dynamic = "force-dynamic";
 // than a hardcoded slug — so a renamed or re-slugged venue never 404s here.
 const PARTNER_VENUES = [
   { name: "Astro Ikoyi", src: "/partners/astro-ikoyi.png" },
-  { name: "Upbeat", src: "/partners/upbeat.png" },
+  { name: "Herel Play", src: "/partners/herel-play.png" },
   { name: "Playground by LSP", src: "/partners/playground-lsp.png" },
 ];
 
