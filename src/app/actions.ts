@@ -1659,8 +1659,8 @@ export async function createGameAction(
   if (photoRequired) return photoRequired;
 
   const parsed = hostSchema.safeParse({
-    slotId: formData.get("slotId"),
-    existingBookingId: formData.get("existingBookingId"),
+    slotId: formData.get("slotId") || undefined,
+    existingBookingId: formData.get("existingBookingId") || undefined,
     title: formData.get("title"),
     description: formData.get("description"),
     level: formData.get("level"),

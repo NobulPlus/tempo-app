@@ -212,12 +212,13 @@ async function readAllRows(): Promise<Row[]> {
   if (error) throw new Error("Tournament storage is unavailable. Apply the tournament migrations.");
   return data as Row[];
 }
+/** Every tournament is listed for anyone to discover, signed in or not —
+ * a private one just shows a lock badge. Viewing the full board still
+ * needs sign-in, and joining a team still needs the organiser's access
+ * code (see projectTournament / unlockTournament). */
 export async function listTournaments() {
-  const user = await getCurrentUser();
-  const isAdmin = user?.role === "admin";
   const rows = await readAllRows();
-  return rows.filter(({ state: t }) => isAdmin || t.visibility === "public" || t.organizerId === user?.id || t.unlockedUsers.includes(user?.id ?? ""))
-    .map(({ state: t }) => ({ id: t.id, title: t.title, venue: t.venue, startsAt: t.startsAt, status: t.status, teams: t.teams.length, teamLimit: t.teamLimit, priceKobo: t.priceKobo }));
+  return rows.map(({ state: t }) => ({ id: t.id, title: t.title, venue: t.venue, startsAt: t.startsAt, status: t.status, teams: t.teams.length, teamLimit: t.teamLimit, priceKobo: t.priceKobo, visibility: t.visibility }));
 }
 /** Upcoming tournaments this user organises or has a live (non-removed) roster spot in — for personal reminders, not the public listing. */
 export async function listMyTournaments(userId: string) {
