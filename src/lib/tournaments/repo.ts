@@ -245,6 +245,25 @@ export async function getUpcomingTournamentMatches(limit = 3): Promise<UpcomingT
   });
   return items.sort((a, b) => a.startsAt.localeCompare(b.startsAt)).slice(0, limit);
 }
+export interface UpcomingRegistrationTournament {
+  id: string; title: string; venue: string; startsAt: string;
+  teams: number; teamLimit: number; priceKobo: number; visibility: "public" | "private";
+}
+/** Tournaments still taking registrations, soonest first — the "teaser"
+ * counterpart to getUpcomingTournamentMatches for tournaments that haven't
+ * started yet. Private tournaments are included (same safe fields already
+ * shown in the public /tournaments listing - no team names, no schedule
+ * detail beyond kickoff time), just not unlisted ones. */
+export async function getUpcomingRegistrationTournaments(limit = 3): Promise<UpcomingRegistrationTournament[]> {
+  const rows = await readAllRows();
+  const now = Date.now();
+  return rows
+    .map(({ state: t }) => t)
+    .filter((t) => !t.unlisted && t.status === "registration" && new Date(t.startsAt).getTime() > now)
+    .map((t) => ({ id: t.id, title: t.title, venue: t.venue, startsAt: t.startsAt, teams: t.teams.length, teamLimit: t.teamLimit, priceKobo: t.priceKobo, visibility: t.visibility }))
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+    .slice(0, limit);
+}
 /** Upcoming tournaments this user organises or has a live (non-removed) roster spot in — for personal reminders, not the public listing. */
 export async function listMyTournaments(userId: string) {
   const rows = await readAllRows();

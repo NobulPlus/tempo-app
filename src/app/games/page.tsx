@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { listGames } from "@/lib/data/repo";
-import { getUpcomingTournamentMatches } from "@/lib/tournaments/repo";
+import { getUpcomingTournamentMatches, getUpcomingRegistrationTournaments } from "@/lib/tournaments/repo";
 import { GameCard } from "@/components/match/game-card";
-import { TournamentMatchCard } from "@/components/tournaments/tournament-match-card";
+import { TournamentMatchCard, TournamentRegistrationCard } from "@/components/tournaments/tournament-match-card";
 import { GameFilters } from "@/components/match/game-filters";
 import { Reveal } from "@/components/ui/reveal";
 import { FlameIcon, ShieldIcon } from "@/components/icons";
@@ -27,7 +27,7 @@ export default async function GamesPage({
   const one = (k: string) => (Array.isArray(sp[k]) ? sp[k][0] : sp[k]) as string | undefined;
 
   const sport = (one("sport") as "all" | "football" | "other") ?? "all";
-  const [games, tournamentMatches] = await Promise.all([
+  const [games, tournamentMatches, tournamentRegistrations] = await Promise.all([
     listGames({
       q: one("q"),
       level: (one("level") as SkillLevel) ?? "all",
@@ -36,11 +36,16 @@ export default async function GamesPage({
       sport,
     }),
     getUpcomingTournamentMatches(6),
+    getUpcomingRegistrationTournaments(6),
   ]);
-  // Tournament matches aren't covered by the pickup-game filters above
-  // (no level/price/side), so they're shown as their own section rather
-  // than merged into the filtered grid.
-  const showTournamentMatches = tournamentMatches.length > 0 && !one("q");
+  // Tournament matches/registrations aren't covered by the pickup-game
+  // filters above (no level/price/side), so they're shown as their own
+  // section rather than merged into the filtered grid.
+  const tournamentItems = [
+    ...tournamentMatches.map((m) => ({ kind: "match" as const, startsAt: m.startsAt, match: m })),
+    ...tournamentRegistrations.map((t) => ({ kind: "registration" as const, startsAt: t.startsAt, tournament: t })),
+  ].sort((a, b) => a.startsAt.localeCompare(b.startsAt)).slice(0, 6);
+  const showTournamentItems = tournamentItems.length > 0 && !one("q");
 
   return (
     <div className="py-12">
@@ -67,16 +72,20 @@ export default async function GamesPage({
           <GameFilters resultCount={games.length} />
         </Suspense>
 
-        {showTournamentMatches && (
+        {showTournamentItems && (
           <Reveal className="mt-8">
             <div className="mb-3 flex items-center gap-2 text-[13px] font-bold tracking-[1.5px] text-ink-muted">
               <ShieldIcon size={15} className="text-orange" />
-              TOURNAMENT MATCHES
+              TOURNAMENTS
             </div>
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {tournamentMatches.map((m, i) => (
-                <Reveal key={m.id} delay={Math.min(i, 6) * 60}>
-                  <TournamentMatchCard match={m} />
+              {tournamentItems.map((item, i) => (
+                <Reveal key={item.kind === "match" ? item.match.id : item.tournament.id} delay={Math.min(i, 6) * 60}>
+                  {item.kind === "match" ? (
+                    <TournamentMatchCard match={item.match} />
+                  ) : (
+                    <TournamentRegistrationCard tournament={item.tournament} />
+                  )}
                 </Reveal>
               ))}
             </div>
