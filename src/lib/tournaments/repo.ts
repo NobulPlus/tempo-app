@@ -218,7 +218,8 @@ async function readAllRows(): Promise<Row[]> {
  * code (see projectTournament / unlockTournament). */
 export async function listTournaments() {
   const rows = await readAllRows();
-  return rows.map(({ state: t }) => ({ id: t.id, title: t.title, venue: t.venue, startsAt: t.startsAt, status: t.status, teams: t.teams.length, teamLimit: t.teamLimit, priceKobo: t.priceKobo, visibility: t.visibility }));
+  return rows.filter(({ state: t }) => !t.unlisted)
+    .map(({ state: t }) => ({ id: t.id, title: t.title, venue: t.venue, startsAt: t.startsAt, status: t.status, teams: t.teams.length, teamLimit: t.teamLimit, priceKobo: t.priceKobo, visibility: t.visibility }));
 }
 /** Upcoming tournaments this user organises or has a live (non-removed) roster spot in — for personal reminders, not the public listing. */
 export async function listMyTournaments(userId: string) {

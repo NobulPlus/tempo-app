@@ -44,6 +44,11 @@ export interface Tournament {
   settled: boolean;
   checkInStaff?: { userId: string; handle: string }[];
   tieBreakOrder?: string[]; tieBreakReason?: string;
+  /** Keeps a tournament out of the public /tournaments listing without touching
+   * its status or visibility — for test/throwaway tournaments that still have
+   * real entries or wallet transactions tied to them, so they can't just be
+   * deleted or cancelled. Direct links and admin still work as normal. */
+  unlisted?: boolean;
 }
 export interface Transfer { userId: string; amount: number; type: "tournament_payment" | "tournament_refund" | "tournament_earnings" }
 /** `isAdmin` grants read-only visibility into every tournament regardless of privacy —
