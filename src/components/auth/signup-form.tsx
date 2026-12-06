@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
-import { UserIcon, MailIcon, PhoneIcon, LockIcon, EyeIcon } from "@/components/icons";
+import { MailIcon, PhoneIcon, LockIcon, EyeIcon } from "@/components/icons";
 import { normalisePhone } from "@/lib/format";
 import { signUpAction, type ActionState } from "@/app/actions";
 import { useActionToast } from "@/components/toast/use-action-toast";
@@ -38,14 +38,17 @@ export function SignupForm() {
   return (
     <form className="space-y-4" action={formAction}>
       <div className="grid items-start gap-4 sm:grid-cols-2">
-        <div className="field-t">
-          <input id="fullName" name="fullName" type="text" required autoComplete="name" placeholder=" " />
-          <span className="field-icon">
-            <UserIcon size={19} />
-          </span>
-          <label htmlFor="fullName" className="floating">
-            First and last name
-          </label>
+        <div>
+          <label htmlFor="fullName" className="mb-1.5 block text-[13px] font-semibold text-ink-soft">Full name</label>
+          <input
+            id="fullName"
+            name="fullName"
+            type="text"
+            required
+            autoComplete="name"
+            placeholder="First and last name"
+            className="w-full rounded-xl border border-white/12 bg-white/4 px-4 py-3.5 text-[15px] outline-none transition focus:border-green/50"
+          />
         </div>
 
         <div>
