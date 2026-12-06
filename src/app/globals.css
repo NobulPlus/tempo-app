@@ -449,9 +449,21 @@ body {
     pointer-events: none;
     transform-origin: left center;
     transition: top 0.15s ease, transform 0.15s ease, color 0.15s ease, left 0.15s ease;
+    /* Without a width limit, a long label runs straight under a trailing
+       .field-action icon (e.g. "Confirm password" into the eye toggle) —
+       this is the actual fix; the padding-right above only protects what
+       the person types, not this placeholder-style label itself. */
+    max-width: calc(100% - 60px);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .field-t:not(:has(.field-icon)) .floating {
     left: 16px;
+    max-width: calc(100% - 32px);
+  }
+  .field-t:has(.field-action) .floating {
+    max-width: calc(100% - 90px);
   }
   .field-t input:focus ~ .floating,
   .field-t input:not(:placeholder-shown) ~ .floating,

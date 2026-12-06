@@ -144,7 +144,7 @@ export function SignupForm() {
             <LockIcon size={19} />
           </span>
           <label htmlFor="password2" className="floating">
-            Confirm password
+            Confirm
           </label>
           <button
             type="button"
