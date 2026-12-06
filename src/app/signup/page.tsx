@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function SignupPage() {
   return (
     <div className="grid min-h-[calc(100vh-71px)] place-items-center px-6 py-14">
-      <div className="w-full max-w-lg">
+      <div className="w-full max-w-xl">
         <div className="card-t relative overflow-hidden p-8">
           <span className="spokes-t" />
 

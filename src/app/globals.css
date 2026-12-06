@@ -410,6 +410,9 @@ body {
   .field-t:has(.field-icon) input {
     padding-left: 44px;
   }
+  .field-t:has(.field-action) input {
+    padding-right: 44px;
+  }
   .field-t textarea {
     min-height: 96px;
     resize: vertical;
@@ -425,6 +428,15 @@ body {
     transform: translateY(-50%);
     color: var(--color-ink-muted);
     pointer-events: none;
+  }
+  /* A trailing interactive control (show/hide password) — mirrors
+     .field-icon on the right, but isn't pointer-events:none, and the
+     matching input padding above keeps typed text from running under it. */
+  .field-action {
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    transform: translateY(-50%);
   }
   .floating {
     position: absolute;

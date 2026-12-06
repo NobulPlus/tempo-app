@@ -37,20 +37,22 @@ export function SignupForm() {
 
   return (
     <form className="space-y-4" action={formAction}>
-      <div className="field-t">
-        <input id="fullName" name="fullName" type="text" required autoComplete="name" placeholder=" " />
-        <span className="field-icon">
-          <UserIcon size={19} />
-        </span>
-        <label htmlFor="fullName" className="floating">
-          First and last name
-        </label>
-      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="field-t">
+          <input id="fullName" name="fullName" type="text" required autoComplete="name" placeholder=" " />
+          <span className="field-icon">
+            <UserIcon size={19} />
+          </span>
+          <label htmlFor="fullName" className="floating">
+            First and last name
+          </label>
+        </div>
 
-      <div>
-        <label htmlFor="dateOfBirth" className="mb-1.5 block text-[13px] font-semibold text-ink-soft">Date of birth</label>
-        <input id="dateOfBirth" name="dateOfBirth" type="date" required className="w-full rounded-xl border border-white/12 bg-white/4 px-4 py-3.5 text-[15px] outline-none transition focus:border-green/50" />
-        <p className="mt-1.5 text-[12px] text-ink-muted">Tempo is for players aged 16 and above.</p>
+        <div>
+          <label htmlFor="dateOfBirth" className="mb-1.5 block text-[13px] font-semibold text-ink-soft">Date of birth</label>
+          <input id="dateOfBirth" name="dateOfBirth" type="date" required className="w-full rounded-xl border border-white/12 bg-white/4 px-4 py-3.5 text-[15px] outline-none transition focus:border-green/50" />
+          <p className="mt-1.5 text-[12px] text-ink-muted">Tempo is for players aged 16 and above.</p>
+        </div>
       </div>
 
       <label className="flex items-start gap-3 text-[13.5px] leading-relaxed text-ink-soft">
@@ -58,17 +60,17 @@ export function SignupForm() {
         <span>I confirm that a parent or guardian supervises this account if the player is under 18.</span>
       </label>
 
-      <div className="field-t">
-        <input id="email" name="email" type="email" required autoComplete="email" placeholder=" " suppressHydrationWarning />
-        <span className="field-icon">
-          <MailIcon size={19} />
-        </span>
-        <label htmlFor="email" className="floating">
-          Email
-        </label>
-      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="field-t">
+          <input id="email" name="email" type="email" required autoComplete="email" placeholder=" " suppressHydrationWarning />
+          <span className="field-icon">
+            <MailIcon size={19} />
+          </span>
+          <label htmlFor="email" className="floating">
+            Email
+          </label>
+        </div>
 
-      <div>
         <div className="field-t">
           <input
             id="phone"
@@ -87,17 +89,17 @@ export function SignupForm() {
             Phone number
           </label>
         </div>
-        {!phoneValid && (
-          <p className="mt-1.5 text-[12.5px] text-orange">
-            Use a Nigerian number — 0801 234 5678 or +234 801 234 5678.
-          </p>
-        )}
-        <p className="mt-1.5 text-[12px] text-ink-muted">
-          We use this to message you about your games on WhatsApp. Optional.
-        </p>
       </div>
+      {!phoneValid && (
+        <p className="-mt-2 text-[12.5px] text-orange">
+          Use a Nigerian number — 0801 234 5678 or +234 801 234 5678.
+        </p>
+      )}
+      <p className="-mt-2 text-[12px] text-ink-muted">
+        Phone is optional — we use it to message you about your games on WhatsApp.
+      </p>
 
-      <div>
+      <div className="grid gap-4 sm:grid-cols-2">
         <div className="field-t">
           <input
             id="password"
@@ -120,27 +122,12 @@ export function SignupForm() {
             type="button"
             onClick={() => setShow((v) => !v)}
             aria-label={show ? "Hide password" : "Show password"}
-            className={`absolute right-4 top-4 transition ${show ? "text-green" : "text-ink-muted"}`}
+            className={`field-action transition ${show ? "text-green" : "text-ink-muted"}`}
           >
             <EyeIcon size={19} />
           </button>
         </div>
 
-        {pw && (
-          <div className="mt-2">
-            <div className="fill-track">
-              <div
-                className="fill-bar"
-                data-heat={pwStrength.score < 2 ? "hot" : pwStrength.score < 3 ? "warm" : undefined}
-                style={{ width: `${(pwStrength.score / 4) * 100}%` }}
-              />
-            </div>
-            <p className="mt-1.5 text-[12px] text-ink-muted">{pwStrength.label}</p>
-          </div>
-        )}
-      </div>
-
-      <div>
         <div className="field-t">
           <input
             id="password2"
@@ -159,11 +146,30 @@ export function SignupForm() {
           <label htmlFor="password2" className="floating">
             Confirm password
           </label>
+          <button
+            type="button"
+            onClick={() => setShow((v) => !v)}
+            aria-label={show ? "Hide password" : "Show password"}
+            className={`field-action transition ${show ? "text-green" : "text-ink-muted"}`}
+          >
+            <EyeIcon size={19} />
+          </button>
         </div>
-        {!pwMatch && (
-          <p className="mt-1.5 text-[12.5px] text-orange">Passwords don&apos;t match.</p>
-        )}
       </div>
+
+      {pw && (
+        <div className="-mt-2">
+          <div className="fill-track">
+            <div
+              className="fill-bar"
+              data-heat={pwStrength.score < 2 ? "hot" : pwStrength.score < 3 ? "warm" : undefined}
+              style={{ width: `${(pwStrength.score / 4) * 100}%` }}
+            />
+          </div>
+          <p className="mt-1.5 text-[12px] text-ink-muted">{pwStrength.label}</p>
+        </div>
+      )}
+      {!pwMatch && <p className="-mt-2 text-[12.5px] text-orange">Passwords don&apos;t match.</p>}
 
       <label className="flex items-start gap-3 text-[13.5px] leading-relaxed text-ink-soft">
         <input type="checkbox" name="terms" required className="mt-0.5 h-4 w-4 shrink-0 accent-green" />
