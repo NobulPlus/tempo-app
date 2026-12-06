@@ -221,6 +221,30 @@ export async function listTournaments() {
   return rows.filter(({ state: t }) => !t.unlisted)
     .map(({ state: t }) => ({ id: t.id, title: t.title, venue: t.venue, startsAt: t.startsAt, status: t.status, teams: t.teams.length, teamLimit: t.teamLimit, priceKobo: t.priceKobo, visibility: t.visibility }));
 }
+export interface UpcomingTournamentMatch {
+  id: string; tournamentId: string; tournamentTitle: string; venue: string;
+  home: string; away: string; startsAt: string; court?: string; stage: "group" | "knockout";
+}
+/** Scheduled, not-yet-played matches from public tournaments only — feeds the
+ * homepage "Starting soon" rail and the /games list alongside hosted pickup
+ * games. Private tournaments are deliberately excluded: their team names and
+ * schedule stay behind sign-in + the organiser's access code, same as the
+ * tournament page itself, so this feed can never leak that. */
+export async function getUpcomingTournamentMatches(limit = 3): Promise<UpcomingTournamentMatch[]> {
+  const rows = await readAllRows();
+  const now = Date.now();
+  const items = rows.flatMap(({ state: t }) => {
+    if (t.visibility !== "public" || t.unlisted) return [];
+    const teamName = (id?: string) => t.teams.find((team) => team.id === id)?.name ?? "Bye";
+    return t.matches
+      .filter((m) => !m.complete && m.startsAt && new Date(m.startsAt).getTime() > now)
+      .map((m) => ({
+        id: m.id, tournamentId: t.id, tournamentTitle: t.title, venue: t.venue,
+        home: teamName(m.home), away: teamName(m.away), startsAt: m.startsAt!, court: m.court, stage: m.stage,
+      }));
+  });
+  return items.sort((a, b) => a.startsAt.localeCompare(b.startsAt)).slice(0, limit);
+}
 /** Upcoming tournaments this user organises or has a live (non-removed) roster spot in — for personal reminders, not the public listing. */
 export async function listMyTournaments(userId: string) {
   const rows = await readAllRows();

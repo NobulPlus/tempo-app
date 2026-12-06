@@ -1,12 +1,13 @@
 import Link from "next/link";
 import Image from "next/image";
 import { getPlatformStats, getUrgentGames, listPitches, listAreas } from "@/lib/data/repo";
-import { listTournaments } from "@/lib/tournaments/repo";
+import { listTournaments, getUpcomingTournamentMatches } from "@/lib/tournaments/repo";
 import { formatNaira } from "@/lib/format";
 import { isLiveProduction } from "@/lib/env";
 import { testimonials } from "@/lib/mock/testimonials";
 import { GameCard } from "@/components/match/game-card";
 import { TournamentCardMini } from "@/components/tournaments/tournament-card-mini";
+import { TournamentMatchCard } from "@/components/tournaments/tournament-match-card";
 import { PitchCard } from "@/components/pitch/pitch-card";
 import { TestimonialCard } from "@/components/ui/testimonial-card";
 import { StepBadge } from "@/components/ui/step-badge";
@@ -39,13 +40,20 @@ const PARTNER_VENUES = [
 ];
 
 export default async function HomePage() {
-  const [stats, urgent, topPitches, allAreas, publicTournaments] = await Promise.all([
+  const [stats, urgent, upcomingMatches, topPitches, allAreas, publicTournaments] = await Promise.all([
     getPlatformStats(),
     getUrgentGames(2),
+    getUpcomingTournamentMatches(2),
     listPitches({ sort: "rated" }),
     listAreas(),
     listTournaments(),
   ]);
+  // Merge hosted games and scheduled tournament matches into one
+  // chronological "starting soon" feed — same rail, whichever kicks off first.
+  const startingSoon = [
+    ...urgent.map((g) => ({ kind: "game" as const, startsAt: g.startsAt, game: g })),
+    ...upcomingMatches.map((m) => ({ kind: "tournament_match" as const, startsAt: m.startsAt, match: m })),
+  ].sort((a, b) => a.startsAt.localeCompare(b.startsAt)).slice(0, 3);
   // Only areas with a real venue — never the full static Lagos list.
   const AREAS = allAreas.slice(0, 10);
   const topPitch = topPitches[0];
@@ -154,11 +162,15 @@ export default async function HomePage() {
               </Link>
             </div>
 
-            {urgent.length > 0 ? (
+            {startingSoon.length > 0 ? (
               <div className="grid gap-3">
-                {urgent.map((g) => (
-                  <GameCard key={g.id} game={g} />
-                ))}
+                {startingSoon.map((item) =>
+                  item.kind === "game" ? (
+                    <GameCard key={item.game.id} game={item.game} />
+                  ) : (
+                    <TournamentMatchCard key={item.match.id} match={item.match} />
+                  ),
+                )}
               </div>
             ) : (
               <div className="card-t p-8 text-center text-ink-soft">

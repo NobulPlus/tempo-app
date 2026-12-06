@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { listGames } from "@/lib/data/repo";
+import { getUpcomingTournamentMatches } from "@/lib/tournaments/repo";
 import { GameCard } from "@/components/match/game-card";
+import { TournamentMatchCard } from "@/components/tournaments/tournament-match-card";
 import { GameFilters } from "@/components/match/game-filters";
 import { Reveal } from "@/components/ui/reveal";
-import { FlameIcon } from "@/components/icons";
+import { FlameIcon, ShieldIcon } from "@/components/icons";
 import type { SkillLevel } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -25,13 +27,20 @@ export default async function GamesPage({
   const one = (k: string) => (Array.isArray(sp[k]) ? sp[k][0] : sp[k]) as string | undefined;
 
   const sport = (one("sport") as "all" | "football" | "other") ?? "all";
-  const games = await listGames({
-    q: one("q"),
-    level: (one("level") as SkillLevel) ?? "all",
-    when: (one("when") as "all" | "today" | "tomorrow" | "week") ?? "all",
-    side: (one("side") as "all" | "island" | "mainland") ?? "all",
-    sport,
-  });
+  const [games, tournamentMatches] = await Promise.all([
+    listGames({
+      q: one("q"),
+      level: (one("level") as SkillLevel) ?? "all",
+      when: (one("when") as "all" | "today" | "tomorrow" | "week") ?? "all",
+      side: (one("side") as "all" | "island" | "mainland") ?? "all",
+      sport,
+    }),
+    getUpcomingTournamentMatches(6),
+  ]);
+  // Tournament matches aren't covered by the pickup-game filters above
+  // (no level/price/side), so they're shown as their own section rather
+  // than merged into the filtered grid.
+  const showTournamentMatches = tournamentMatches.length > 0 && !one("q");
 
   return (
     <div className="py-12">
@@ -57,6 +66,22 @@ export default async function GamesPage({
         <Suspense fallback={<div className="mt-8 h-40" />}>
           <GameFilters resultCount={games.length} />
         </Suspense>
+
+        {showTournamentMatches && (
+          <Reveal className="mt-8">
+            <div className="mb-3 flex items-center gap-2 text-[13px] font-bold tracking-[1.5px] text-ink-muted">
+              <ShieldIcon size={15} className="text-orange" />
+              TOURNAMENT MATCHES
+            </div>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {tournamentMatches.map((m, i) => (
+                <Reveal key={m.id} delay={Math.min(i, 6) * 60}>
+                  <TournamentMatchCard match={m} />
+                </Reveal>
+              ))}
+            </div>
+          </Reveal>
+        )}
 
         {games.length === 0 ? (
           <div className="card-t mt-10 p-12 text-center">
