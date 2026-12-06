@@ -37,7 +37,7 @@ export function SignupForm() {
 
   return (
     <form className="space-y-4" action={formAction}>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid items-start gap-4 sm:grid-cols-2">
         <div className="field-t">
           <input id="fullName" name="fullName" type="text" required autoComplete="name" placeholder=" " />
           <span className="field-icon">
@@ -60,7 +60,7 @@ export function SignupForm() {
         <span>I confirm that a parent or guardian supervises this account if the player is under 18.</span>
       </label>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid items-start gap-4 sm:grid-cols-2">
         <div className="field-t">
           <input id="email" name="email" type="email" required autoComplete="email" placeholder=" " suppressHydrationWarning />
           <span className="field-icon">
@@ -99,7 +99,7 @@ export function SignupForm() {
         Phone is optional — we use it to message you about your games on WhatsApp.
       </p>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid items-start gap-4 sm:grid-cols-2">
         <div className="field-t">
           <input
             id="password"
