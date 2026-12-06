@@ -1531,6 +1531,103 @@ export async function reviewHostPayoutAction(_prev: ActionState, formData: FormD
   return { ok: true, message: parsed.data.decision === "paid" ? "Payout marked as paid." : "Payout rejected and credit restored." };
 }
 
+/* ----------------------------------------------------- venue payouts -- *
+ * Fully automated — a cron sweeps eligible settlements into a request, so
+ * there's no venue-owner "request payout" action here, only the bank
+ * account form and the admin review step. */
+
+const venueBankAccountSchema = z.object({
+  venueId: z.string().uuid(),
+  bankName: z.string().trim().min(2, "Enter the bank name").max(100),
+  accountName: z.string().trim().min(2, "Enter the account name").max(120),
+  accountNumber: z.string().trim().regex(/^\d{10}$/, "Enter a 10-digit Nigerian account number"),
+});
+
+export async function saveVenueBankAccountAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "AUTH_REQUIRED" };
+  if (!isVenueOwner(user)) return { ok: false, error: "Venue owner access required." };
+  if (!isSupabaseConfigured()) return { ok: false, error: "Bank payouts need the live database." };
+
+  const parsed = venueBankAccountSchema.safeParse({
+    venueId: formData.get("venueId"),
+    bankName: formData.get("bankName"),
+    accountName: formData.get("accountName"),
+    accountNumber: String(formData.get("accountNumber") ?? "").replace(/\s+/g, ""),
+  });
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the bank details." };
+
+  const venue = await getVenueById(parsed.data.venueId);
+  if (!venue || venue.ownerId !== user.id) return { ok: false, error: "Not authorized." };
+
+  const sb = await createClient();
+  const { error } = await sb.rpc("set_venue_bank_account", {
+    p_venue_id: parsed.data.venueId,
+    p_bank_name: parsed.data.bankName,
+    p_account_name: parsed.data.accountName,
+    p_account_number: parsed.data.accountNumber,
+  });
+  if (error) return { ok: false, error: error.message };
+  revalidatePath(`/venue/${parsed.data.venueId}`);
+  return { ok: true, message: "Bank account saved." };
+}
+
+const adminVenuePayoutSchema = z.object({
+  requestId: z.string().uuid(),
+  decision: z.enum(["paid", "rejected"]),
+  transferReference: z.string().trim().max(160).optional(),
+  note: z.string().trim().max(500).optional(),
+});
+
+export async function reviewVenuePayoutAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const admin = await requireAdmin();
+  if (!admin) return { ok: false, error: "Not authorized." };
+  const parsed = adminVenuePayoutSchema.safeParse({
+    requestId: formData.get("requestId"),
+    decision: formData.get("decision"),
+    transferReference: formData.get("transferReference") || undefined,
+    note: formData.get("note") || undefined,
+  });
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the payout details." };
+
+  const sb = await createClient();
+  const adminClient = createAdminClient();
+  const { data: payout } = await adminClient
+    .from("venue_payout_requests")
+    .select("venue_id, owner_id, amount_kobo")
+    .eq("id", parsed.data.requestId)
+    .maybeSingle();
+  const { error } =
+    parsed.data.decision === "paid"
+      ? await sb.rpc("admin_complete_venue_payout", {
+          p_request_id: parsed.data.requestId,
+          p_transfer_reference: parsed.data.transferReference ?? null,
+          p_note: parsed.data.note ?? null,
+        })
+      : await sb.rpc("admin_reject_venue_payout", {
+          p_request_id: parsed.data.requestId,
+          p_note: parsed.data.note ?? null,
+        });
+  if (error) return { ok: false, error: error.message };
+  if (payout?.owner_id) {
+    await sendReviewEmail({
+      userId: payout.owner_id,
+      subject: parsed.data.decision === "paid" ? "Your Tempo venue payout is complete" : "Your Tempo venue payout was not approved",
+      heading: parsed.data.decision === "paid" ? "Your bank payout has been marked paid." : "Your venue payout request was not approved.",
+      message:
+        parsed.data.decision === "paid"
+          ? `${formatNaira(Number(payout.amount_kobo))} has been marked paid${parsed.data.transferReference ? ` with transfer reference ${parsed.data.transferReference}` : ""}.`
+          : `${formatNaira(Number(payout.amount_kobo))} has been returned to your pending balance and will be included in a future payout.`,
+      note: parsed.data.note,
+      ctaLabel: "View your venue",
+      ctaPath: payout.venue_id ? `/venue/${payout.venue_id}` : "/venue",
+    });
+  }
+  revalidatePath("/admin/finance");
+  if (payout?.venue_id) revalidatePath(`/venue/${payout.venue_id}`);
+  return { ok: true, message: parsed.data.decision === "paid" ? "Payout marked as paid." : "Payout rejected." };
+}
+
 /* ------------------------------------------------------------------ host -- */
 
 const hostSchema = z.object({

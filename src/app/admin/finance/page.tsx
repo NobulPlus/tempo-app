@@ -1,15 +1,23 @@
-import { getFinanceSummary, listHostPayoutRequestsAdmin, listWalletsAdmin, listWalletTransactionsAdmin } from "@/lib/data/repo";
+import {
+  getFinanceSummary,
+  listHostPayoutRequestsAdmin,
+  listVenuePayoutRequestsAdmin,
+  listWalletsAdmin,
+  listWalletTransactionsAdmin,
+} from "@/lib/data/repo";
 import { FinanceBoard } from "@/components/admin/finance-board";
 import { HostPayoutBoard } from "@/components/admin/host-payout-board";
+import { VenuePayoutBoard } from "@/components/admin/venue-payout-board";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminFinancePage() {
-  const [summary, wallets, transactions, hostPayoutRequests] = await Promise.all([
+  const [summary, wallets, transactions, hostPayoutRequests, venuePayoutRequests] = await Promise.all([
     getFinanceSummary(),
     listWalletsAdmin(),
     listWalletTransactionsAdmin(200),
     listHostPayoutRequestsAdmin(100),
+    listVenuePayoutRequestsAdmin(100),
   ]);
 
   return (
@@ -23,6 +31,7 @@ export default async function AdminFinancePage() {
       <div className="mt-6">
         <FinanceBoard summary={summary} wallets={wallets} transactions={transactions} />
         <HostPayoutBoard requests={hostPayoutRequests} />
+        <VenuePayoutBoard requests={venuePayoutRequests} />
       </div>
     </div>
   );

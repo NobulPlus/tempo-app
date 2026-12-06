@@ -79,6 +79,32 @@ export interface HostPayoutRequest {
   reviewedAt: string | null;
 }
 
+export interface VenueBankAccount {
+  id: string;
+  venueId: string;
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  updatedAt: string;
+}
+
+export interface VenuePayoutRequest {
+  id: string;
+  venueId: string;
+  ownerId: string | null;
+  bankAccountId: string;
+  amountKobo: number;
+  status: "requested" | "paid" | "rejected";
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  reference: string;
+  transferReference: string | null;
+  adminNote: string | null;
+  requestedAt: string;
+  reviewedAt: string | null;
+}
+
 export interface Venue {
   id: string;
   slug: string;

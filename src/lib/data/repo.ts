@@ -20,6 +20,8 @@ import type {
   WalletTransaction,
   HostBankAccount,
   HostPayoutRequest,
+  VenueBankAccount,
+  VenuePayoutRequest,
   VenueVerificationEvent,
   IdentityVerification,
   KycStatus,
@@ -129,10 +131,12 @@ export async function listPitches(query: PitchQuery = {}): Promise<PitchWithVenu
     const sb = await createClient();
     const { data } = await sb.from("pitches").select(PITCH_SELECT).eq("active", true);
     // Filtering/sorting below is shared so behaviour matches demo mode exactly.
-    return applyPitchQuery(camelize<PitchWithVenue[]>(data ?? []), query);
+    // Unverified venues must never surface in player-facing search/booking.
+    const rows = camelize<PitchWithVenue[]>(data ?? []).filter((p) => p.venue?.verified);
+    return applyPitchQuery(rows, query);
   }
 
-  const list = store().pitches.map(hydratePitch);
+  const list = store().pitches.map(hydratePitch).filter((p) => p.venue?.verified);
   return applyPitchQuery(list, query);
 }
 
@@ -1928,6 +1932,66 @@ export async function listHostPayoutRequestsAdmin(limit = 100): Promise<HostPayo
     const value = camelize<HostPayoutRequest & { profile: { fullName: string; handle: string } | null }>(row);
     const { profile, ...request } = value;
     return { ...request, fullName: profile?.fullName ?? "Unknown", handle: profile?.handle ?? "unknown" };
+  });
+}
+
+export interface VenuePayoutOverview {
+  bankAccount: VenueBankAccount | null;
+  requests: VenuePayoutRequest[];
+  pendingKobo: number;
+}
+
+/** Venue payouts are fully automated (a cron sweeps eligible settlements
+ * into a request — there's no owner-initiated "request payout" button), so
+ * this is read-only: bank account on file, request history, and how much is
+ * still sitting in `pending` settlements waiting for its 24h hold to clear
+ * and the next cron sweep to pick it up. */
+export async function getVenuePayoutOverview(venueId: string): Promise<VenuePayoutOverview> {
+  if (demoMode()) return { bankAccount: null, requests: [], pendingKobo: 0 };
+
+  const sb = await createClient();
+  const [{ data: account }, { data: requests }, { data: settlements }] = await Promise.all([
+    sb.from("venue_bank_accounts").select("*").eq("venue_id", venueId).maybeSingle(),
+    sb.from("venue_payout_requests").select("*").eq("venue_id", venueId).order("requested_at", { ascending: false }),
+    sb.from("venue_settlements").select("venue_amount_kobo").eq("venue_id", venueId).eq("status", "pending"),
+  ]);
+
+  return {
+    bankAccount: account ? camelize<VenueBankAccount>(account) : null,
+    requests: camelize<VenuePayoutRequest[]>(requests ?? []),
+    pendingKobo: (settlements ?? []).reduce((sum, row) => sum + Number(row.venue_amount_kobo), 0),
+  };
+}
+
+export interface VenuePayoutAdminRow extends VenuePayoutRequest {
+  venueName: string;
+  fullName: string;
+  handle: string;
+}
+
+export async function listVenuePayoutRequestsAdmin(limit = 100): Promise<VenuePayoutAdminRow[]> {
+  if (demoMode()) return [];
+  const sb = await createClient();
+  const { data } = await sb
+    .from("venue_payout_requests")
+    .select("*, venue:venues!venue_id(name), profile:profiles!owner_id(full_name, handle)")
+    .order("requested_at", { ascending: true })
+    .limit(limit);
+
+  return (data ?? []).map((row) => {
+    const value = camelize<
+      VenuePayoutRequest & {
+        venue: { name: string } | null;
+        profile: { fullName: string; handle: string } | null;
+      }
+    >(row);
+    const { venue, profile, ...request } = value;
+    return {
+      ...request,
+      venueName: venue?.name ?? "Unknown venue",
+      fullName: profile?.fullName ?? "Unknown",
+      handle: profile?.handle ?? "unknown",
+    };
   });
 }
 

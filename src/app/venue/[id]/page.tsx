@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser, isVenueOwner } from "@/lib/session";
-import { getVenueById, getPitchesForVenue } from "@/lib/data/repo";
+import { getVenueById, getPitchesForVenue, getVenuePayoutOverview } from "@/lib/data/repo";
 import { VenueDetailsForm } from "@/components/venue/venue-details-form";
 import { AddPitchForm } from "@/components/venue/add-pitch-form";
 import { PitchManageCard } from "@/components/venue/pitch-manage-card";
+import { VenuePayoutPanel } from "@/components/venue/venue-payout-panel";
 import { ShieldIcon } from "@/components/icons";
 import { ACTIVITY_OPTIONS, venueOptionLabel } from "@/lib/venue-options";
 
@@ -30,7 +31,10 @@ export default async function ManageVenuePage({
   if (!venue) notFound();
   if (venue.ownerId !== user.id) redirect("/venue");
 
-  const pitches = await getPitchesForVenue(venue.id);
+  const [pitches, payoutOverview] = await Promise.all([
+    getPitchesForVenue(venue.id),
+    getVenuePayoutOverview(venue.id),
+  ]);
 
   return (
     <div className="py-12">
@@ -106,6 +110,13 @@ export default async function ManageVenuePage({
             <AddPitchForm venueId={venue.id} />
           </div>
         </section>
+
+        <VenuePayoutPanel
+          venueId={venue.id}
+          bankAccount={payoutOverview.bankAccount}
+          requests={payoutOverview.requests}
+          pendingKobo={payoutOverview.pendingKobo}
+        />
       </div>
     </div>
   );
