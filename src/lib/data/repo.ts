@@ -746,7 +746,7 @@ export function gameVenueSummary(game: Pick<GameFull, "pitch" | "offPlatformVenu
       area: game.pitch.venue.area,
       size: game.pitch.size,
       side: game.pitch.venue.side,
-      verified: true,
+      verified: game.pitch.venue.verified,
       href: `/pitches/${game.pitch.slug}`,
     };
   }
