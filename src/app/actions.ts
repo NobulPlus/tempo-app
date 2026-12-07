@@ -366,19 +366,21 @@ export async function joinGameAction(
       return { ok: true, message: "You're in. See you on the pitch." };
     }
 
+    // participant.id is a throwaway value here, not a real game_participants
+    // row (see start_external_game_join) -- passing it as participantId
+    // would violate action_payment_intents' FK to game_participants, so it's
+    // only still useful in the payload as a breadcrumb, not as the FK value.
     return startExactPayment({
       kind: "join_game",
       provider,
       amountKobo: dueKobo,
       gameId,
-      participantId: participant.id,
       referencePrefix: "GPY",
       title: "Tempo game spot",
       description: `Join ${game.title}`,
       payload: {
         game_id: gameId,
         game_slug: slug,
-        participant_id: participant.id,
       },
     });
   }
