@@ -17,6 +17,7 @@ export function TournamentBoard({ tournament: t, host, staff, unlocked, userId }
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState(false);
+  const [shortfallKobo, setShortfallKobo] = useState(0);
   const active = t.entries.filter(e => !e.removedReason);
   const mine = t.entries.find(e => e.userId === userId);
   const registration = t.status === "registration" && new Date() < new Date(t.startsAt);
@@ -27,10 +28,11 @@ export function TournamentBoard({ tournament: t, host, staff, unlocked, userId }
   const shortTeams = t.teams.filter(team => active.filter(e => e.teamId === team.id && e.paid).length < t.minimumPlayers).map(team => team.name);
   const name = (id?: string) => t.teams.find(team => team.id === id)?.name ?? "Bye";
   const run = (command: TournamentCommand) => {
-    setMessage("");
+    setMessage(""); setShortfallKobo(0);
     startTransition(async () => {
       const result = await tournamentAction(t.id, command);
       setFailed(!!result.error); setMessage(result.error ?? "Saved successfully.");
+      setShortfallKobo("shortfallKobo" in result ? result.shortfallKobo ?? 0 : 0);
       if (!result.error) router.refresh();
     });
   };
@@ -49,7 +51,19 @@ export function TournamentBoard({ tournament: t, host, staff, unlocked, userId }
       <div className="mt-5 flex flex-wrap gap-3"><span className="chip-t">Up to {t.teamLimit} teams</span><span className="chip-t">{t.minimumPlayers}–{t.teamSize} players per team</span><span className="chip-t">{formatNaira(t.priceKobo)} per player</span><span className="chip-t capitalize">{t.format.replaceAll("_", " ")}</span></div>
       {t.teamLimit > 0 && <div className="mt-5"><div className="mb-1.5 flex justify-between text-[12px] text-ink-muted"><span>Teams registered</span><span className="tabular-nums">{t.teams.length}/{t.teamLimit}</span></div><FillBar percent={Math.round((t.teams.length / t.teamLimit) * 100)} heat={fillHeat(t.teams.length, t.teamLimit)} /></div>}
     </section>
-    <div role={failed ? "alert" : "status"} aria-live="polite" className={`sticky top-20 z-10 ${message ? "card-t animate-toast-in my-4 p-4" : ""} ${failed ? "text-orange" : "text-green"}`}>{message}</div>
+    <div role={failed ? "alert" : "status"} aria-live="polite" className={`sticky top-20 z-10 ${message ? "card-t animate-toast-in my-4 p-4" : ""} ${failed ? "text-orange" : "text-green"}`}>
+      {message}
+      {shortfallKobo > 0 && (
+        <div className="mt-2">
+          <Link
+            href={`/tournaments/${t.id}/payment?amount=${Math.ceil(shortfallKobo / 100)}`}
+            className="btn-t btn-green-t !py-2 !text-[13.5px]"
+          >
+            Top up {formatNaira(shortfallKobo)} and try again
+          </Link>
+        </div>
+      )}
+    </div>
     {!userId && <p className="card-t mt-6 p-5"><Link className="text-green underline" href={`/login?next=/tournaments/${t.id}`}>Sign in</Link> to join a team or unlock private registration.</p>}
     {!unlocked ? userId && <form className="card-t mt-6 space-y-4 p-6" action={data => startTransition(async () => {
       const result = await unlockTournamentAction(t.id, String(data.get("code")));

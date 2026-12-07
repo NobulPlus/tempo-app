@@ -5,6 +5,7 @@ import { verifyKorapayTransaction } from "@/lib/payments/korapay";
 import { completeVerifiedWalletTopup } from "@/lib/payments/wallet";
 import { completeVerifiedActionPayment } from "@/lib/payments/action-payments";
 import { completeVerifiedMembershipPayment } from "@/lib/payments/membership";
+import { safeNext } from "@/lib/url";
 
 /**
  * Where Flutterwave sends the browser back after checkout. A Route Handler,
@@ -75,7 +76,8 @@ export async function GET(request: NextRequest) {
     return errorRedirect(request, completed.error);
   }
 
-  return NextResponse.redirect(new URL(paymentSuccessPath(completed), request.url));
+  const nextPath = safeNext(request.nextUrl.searchParams.get("next"), "");
+  return NextResponse.redirect(new URL(paymentSuccessPath(completed, nextPath), request.url));
 }
 
 async function handleKorapayCallback(request: NextRequest) {
@@ -119,15 +121,17 @@ async function handleKorapayCallback(request: NextRequest) {
     return errorRedirect(request, completed.error);
   }
 
-  return NextResponse.redirect(new URL(paymentSuccessPath(completed), request.url));
+  const nextPath = safeNext(request.nextUrl.searchParams.get("next"), "");
+  return NextResponse.redirect(new URL(paymentSuccessPath(completed, nextPath), request.url));
 }
 
 function paymentSuccessPath(
   completed: { ok: true } | { ok: true; redirectPath: string } | { ok: true; plan: "player" | "host" },
+  nextPath: string,
 ) {
   if ("redirectPath" in completed) return completed.redirectPath;
   if ("plan" in completed) return "/membership?purchase=success";
-  return "/wallet?topup=success";
+  return nextPath ? `${nextPath}?topup=success` : "/wallet?topup=success";
 }
 
 function errorRedirect(request: NextRequest, reason: string) {

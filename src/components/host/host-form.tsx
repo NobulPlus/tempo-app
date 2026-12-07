@@ -102,7 +102,10 @@ export function HostForm({
 
   const offStartsAt = useMemo(() => {
     if (!offDate || !offStartTime) return "";
-    const d = new Date(`${offDate}T${offStartTime}:00`);
+    // Force Africa/Lagos (WAT, fixed UTC+1, no DST) regardless of the
+    // host's device/browser timezone — otherwise "1pm" silently becomes
+    // whatever 13:00 is in local time, then gets stored as that instant.
+    const d = new Date(`${offDate}T${offStartTime}:00+01:00`);
     return Number.isNaN(d.getTime()) ? "" : d.toISOString();
   }, [offDate, offStartTime]);
   const offEndsAt = useMemo(() => {

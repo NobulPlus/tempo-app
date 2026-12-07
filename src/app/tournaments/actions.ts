@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { createTournament, mutateTournament, unlockTournament, assignTournamentStaff, searchTournamentPlayers, inviteToTeam, addPlayerDirectly } from "@/lib/tournaments/repo";
+import { createTournament, mutateTournament, unlockTournament, assignTournamentStaff, searchTournamentPlayers, inviteToTeam, addPlayerDirectly, InsufficientWalletError } from "@/lib/tournaments/repo";
 
 const UUID_RE = /^[a-f0-9-]{36}$/i;
 
@@ -17,7 +17,10 @@ export async function tournamentAction(id: string, input: unknown) {
     await mutateTournament(id, input);
     revalidatePath(`/tournaments/${id}`); revalidatePath("/tournaments"); revalidatePath("/wallet"); revalidatePath("/", "layout");
     return { ok: true };
-  } catch (error) { return { error: error instanceof Error ? error.message : "Unable to update tournament." }; }
+  } catch (error) {
+    if (error instanceof InsufficientWalletError) return { error: error.message, shortfallKobo: error.shortfallKobo };
+    return { error: error instanceof Error ? error.message : "Unable to update tournament." };
+  }
 }
 export async function unlockTournamentAction(id: string, code: string) {
   try {

@@ -12,7 +12,19 @@ const initial: ActionState = {};
 const PRESETS = [10_000, 15_000, 20_000, 30_000];
 type PaymentProvider = "korapay" | "flutterwave";
 
-export function TopupForm({ providers }: { providers: Record<PaymentProvider, boolean> }) {
+export function TopupForm({
+  providers,
+  lockedAmountNaira,
+  next,
+}: {
+  providers: Record<PaymentProvider, boolean>;
+  /** When set, the amount is fixed (e.g. to the exact shortfall blocking a
+   * tournament join) and the presets/custom-amount picker is hidden — the
+   * player can't deposit more or less than what's actually needed. */
+  lockedAmountNaira?: number;
+  /** Relative path to send the player back to once the top-up completes. */
+  next?: string;
+}) {
   const [state, action, pending] = useActionState(initiateWalletTopupAction, initial);
   useActionToast(state);
   const [amount, setAmount] = useState<number | "custom">(PRESETS[0]);
@@ -23,7 +35,7 @@ export function TopupForm({ providers }: { providers: Record<PaymentProvider, bo
   const [provider, setProvider] = useState<PaymentProvider>(availableProviders[0] ?? "korapay");
   const hasProvider = availableProviders.length > 0;
 
-  const amountNaira = amount === "custom" ? Number(customAmount) || 0 : amount;
+  const amountNaira = lockedAmountNaira ?? (amount === "custom" ? Number(customAmount) || 0 : amount);
 
   return (
     <form action={action} className="card-t p-6 md:p-7">
@@ -32,46 +44,52 @@ export function TopupForm({ providers }: { providers: Record<PaymentProvider, bo
         Top up your wallet
       </h2>
       <p className="mt-1.5 text-[13.5px] text-ink-soft">
-        Choose an amount, or enter your own. Funds land instantly and never expire.
+        {lockedAmountNaira
+          ? `You're short exactly ₦${lockedAmountNaira.toLocaleString()} — add that and you're set.`
+          : "Choose an amount, or enter your own. Funds land instantly and never expire."}
       </p>
 
-      <div className="mt-5 grid grid-cols-2 gap-2.5">
-        {PRESETS.map((naira) => (
-          <OptionRow
-            key={naira}
-            selected={amount === naira}
-            onClick={() => setAmount(naira)}
-            label={`₦${naira.toLocaleString()}`}
-          />
-        ))}
-      </div>
-
-      <div className="mt-2.5">
-        <OptionRow
-          selected={amount === "custom"}
-          onClick={() => setAmount("custom")}
-          label="Custom amount"
-          hint={amount === "custom" ? undefined : "Enter any amount from ₦500 to ₦500,000"}
-        />
-        {amount === "custom" && (
-          <div className="field-t mt-2.5">
-            <input
-              id="customAmount"
-              type="number"
-              min={500}
-              max={500_000}
-              step={1}
-              value={customAmount}
-              onChange={(e) => setCustomAmount(e.target.value)}
-              placeholder=" "
-              autoFocus
-            />
-            <label htmlFor="customAmount" className="floating">
-              Amount in naira
-            </label>
+      {!lockedAmountNaira && (
+        <>
+          <div className="mt-5 grid grid-cols-2 gap-2.5">
+            {PRESETS.map((naira) => (
+              <OptionRow
+                key={naira}
+                selected={amount === naira}
+                onClick={() => setAmount(naira)}
+                label={`₦${naira.toLocaleString()}`}
+              />
+            ))}
           </div>
-        )}
-      </div>
+
+          <div className="mt-2.5">
+            <OptionRow
+              selected={amount === "custom"}
+              onClick={() => setAmount("custom")}
+              label="Custom amount"
+              hint={amount === "custom" ? undefined : "Enter any amount from ₦500 to ₦500,000"}
+            />
+            {amount === "custom" && (
+              <div className="field-t mt-2.5">
+                <input
+                  id="customAmount"
+                  type="number"
+                  min={500}
+                  max={500_000}
+                  step={1}
+                  value={customAmount}
+                  onChange={(e) => setCustomAmount(e.target.value)}
+                  placeholder=" "
+                  autoFocus
+                />
+                <label htmlFor="customAmount" className="floating">
+                  Amount in naira
+                </label>
+              </div>
+            )}
+          </div>
+        </>
+      )}
 
       {availableProviders.length > 1 && (
         <div className="mt-5">
@@ -101,6 +119,7 @@ export function TopupForm({ providers }: { providers: Record<PaymentProvider, bo
 
       <input type="hidden" name="amountNaira" value={amountNaira} />
       <input type="hidden" name="provider" value={provider} />
+      {next && <input type="hidden" name="next" value={next} />}
 
       <button
         type="submit"

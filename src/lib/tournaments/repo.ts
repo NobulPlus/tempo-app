@@ -4,9 +4,19 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/server";
 import { requireUser, getCurrentUser } from "@/lib/session";
 import { store } from "@/lib/data/store";
+import { getWalletBalance } from "@/lib/data/repo";
 import { applyCommand } from "./engine";
 import { createTournamentSchema, commandSchema } from "./validation";
 import { projectTournament, type Tournament, type Transfer } from "./model";
+
+/** Thrown instead of letting a debit hit commit_tournament's generic
+ * "Insufficient Tempo credit" exception, so the caller can send the player
+ * straight to a top-up for the exact shortfall instead of a dead-end toast. */
+export class InsufficientWalletError extends Error {
+  constructor(public readonly shortfallKobo: number) {
+    super("You don't have enough Tempo credit for this yet.");
+  }
+}
 
 type Row = { id: string; state: Tournament; revision: number };
 const globalStore = globalThis as typeof globalThis & { tournamentDemo?: Map<string, Row> };
@@ -73,6 +83,13 @@ export async function mutateTournament(id: string, input: unknown) {
   const row = await read(id);
   if (!row) throw new Error("Tournament not found.");
   const { tournament, transfers } = applyCommand(row.state, user, parsed.data);
+  const debitKobo = -transfers
+    .filter((t) => t.userId === user.id && t.amount < 0)
+    .reduce((sum, t) => sum + t.amount, 0);
+  if (debitKobo > 0) {
+    const balance = await getWalletBalance(user.id);
+    if (balance < debitKobo) throw new InsufficientWalletError(debitKobo - balance);
+  }
   await commit(row, user.id, tournament, transfers);
 }
 export async function assignTournamentStaff(id: string, handle: string, remove: boolean) {

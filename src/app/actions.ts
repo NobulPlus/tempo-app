@@ -995,6 +995,7 @@ export async function cancelBookingTransferOfferAction(_prev: ActionState, formD
 const topupSchema = z.object({
   amountNaira: z.coerce.number().int().min(500, "Minimum top-up is ₦500").max(500_000, "Maximum top-up is ₦500,000"),
   provider: z.enum(["korapay", "flutterwave"]).default("korapay"),
+  next: z.string().optional(),
 });
 
 const paymentProviderSchema = z.enum(["korapay", "flutterwave", "wallet"]).default("korapay");
@@ -1117,12 +1118,14 @@ export async function initiateWalletTopupAction(
   const parsed = topupSchema.safeParse({
     amountNaira: formData.get("amountNaira"),
     provider: formData.get("provider") ?? undefined,
+    next: formData.get("next") ?? undefined,
   });
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Enter a valid amount." };
   }
   const amountKobo = parsed.data.amountNaira * 100;
   const reference = `TOPUP-${generateReference().replace("TMP-", "")}`;
+  const nextPath = parsed.data.next ? safeNext(parsed.data.next, "") : "";
 
   if (!isSupabaseConfigured()) {
     // Demo mode: no real gateway to redirect to — credit instantly, same
@@ -1145,7 +1148,7 @@ export async function initiateWalletTopupAction(
       createdAt: new Date().toISOString(),
     });
     revalidatePath("/", "layout");
-    redirect("/wallet?topup=success");
+    redirect(nextPath || "/wallet?topup=success");
   }
 
   const sb = await createClient();
@@ -1169,6 +1172,7 @@ export async function initiateWalletTopupAction(
     return { ok: false, error: "Flutterwave is not configured yet." };
   }
 
+  const nextParam = nextPath ? `&next=${encodeURIComponent(nextPath)}` : "";
   const result =
     parsed.data.provider === "korapay"
       ? await initializeKorapayPayment({
@@ -1176,7 +1180,7 @@ export async function initiateWalletTopupAction(
           amountKobo,
           email: authUser.email,
           name: user.fullName,
-          redirectUrl: `${site}/wallet/callback?provider=korapay&tempo_reference=${encodeURIComponent(reference)}`,
+          redirectUrl: `${site}/wallet/callback?provider=korapay&tempo_reference=${encodeURIComponent(reference)}${nextParam}`,
           notificationUrl: `${site}/api/webhooks/korapay`,
         })
       : await initializeFlutterwavePayment({
@@ -1184,7 +1188,7 @@ export async function initiateWalletTopupAction(
           amountKobo,
           email: authUser.email,
           name: user.fullName,
-          redirectUrl: `${site}/wallet/callback`,
+          redirectUrl: `${site}/wallet/callback${nextPath ? `?next=${encodeURIComponent(nextPath)}` : ""}`,
         });
   if (!result.ok) return { ok: false, error: result.error };
 
