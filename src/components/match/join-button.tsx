@@ -87,11 +87,16 @@ export function JoinButton({
     );
   }
 
-  const run = (fn: () => Promise<{ ok?: boolean; error?: string; message?: string }>) => {
+  const run = (fn: () => Promise<{ ok?: boolean; error?: string; message?: string; shortfallKobo?: number }>) => {
     start(async () => {
       const res = await fn();
       if (res.error === "AUTH_REQUIRED") {
         router.push(`/login?next=${encodeURIComponent(`/games/${slug}`)}`);
+        return;
+      }
+      if (res.shortfallKobo) {
+        toast?.push("error", res.error ?? "Not enough Tempo credit — top up to continue.");
+        router.push(`/games/${slug}/payment?amount=${Math.ceil(res.shortfallKobo / 100)}`);
         return;
       }
       if (res.error) toast?.push("error", res.error);

@@ -11,6 +11,7 @@ import { MinimumDecisionBanner, HostReimbursementCard } from "@/components/match
 import { AttendancePanel } from "@/components/match/attendance-panel";
 import { GameChatPanel } from "@/components/match/game-chat-panel";
 import { PlayerChip } from "@/components/player/player-card";
+import { RemovePlayerButton } from "@/components/match/remove-player-button";
 import {
   PinIcon,
   ClockIcon,
@@ -238,17 +239,26 @@ export default async function GamePage({
                   </div>
                 )}
                 {confirmed.map((p) => (
-                  <PlayerChip
-                    key={p.id}
-                    player={p.player}
-                    note={
-                      p.userId === game.hostId
-                        ? "Host"
-                        : p.status === "pending_payment"
-                          ? "Payment pending"
-                          : `${p.player.position ?? "Flex"} · ${p.player.punctualityScore}% punctual`
-                    }
-                  />
+                  <div key={p.id}>
+                    <PlayerChip
+                      player={p.player}
+                      note={
+                        p.userId === game.hostId
+                          ? "Host"
+                          : p.status === "pending_payment"
+                            ? "Payment pending"
+                            : `${p.player.position ?? "Flex"} · ${p.player.punctualityScore}% punctual`
+                      }
+                    />
+                    {isHost && !isCancelled && p.userId !== game.hostId && (
+                      <RemovePlayerButton
+                        gameId={game.id}
+                        slug={game.slug}
+                        userId={p.userId}
+                        playerName={p.player.fullName}
+                      />
+                    )}
+                  </div>
                 ))}
                 {Array.from({ length: Math.max(0, state.spotsLeft) })
                   .slice(0, 6)

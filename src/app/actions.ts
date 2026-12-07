@@ -10,6 +10,7 @@ import {
   leaveGame,
   payGameBalance,
   cancelGame,
+  removeGameParticipant,
   decideGameMinimum,
   settleGameHostReimbursement,
   markGameAttendance,
@@ -101,7 +102,7 @@ import {
 } from "@/lib/venue-options";
 import { isCoordinateInLagos } from "@/lib/lagos";
 
-export type ActionState = { ok?: boolean; error?: string; message?: string };
+export type ActionState = { ok?: boolean; error?: string; message?: string; shortfallKobo?: number };
 
 // Matches the grandfather cutoff in supabase/migrations/0049 exactly —
 // 0048 shipped this requirement with no grace period, locking out every
@@ -330,7 +331,7 @@ export async function joinGameAction(
 
     if (provider === "wallet") {
       const result = await joinGame(gameId, user.id);
-      if (!result.ok) return { ok: false, error: result.error };
+      if (!result.ok) return { ok: false, error: result.error, shortfallKobo: result.shortfallKobo };
       revalidatePath(`/games/${slug}`);
       revalidatePath("/games");
       revalidatePath("/dashboard");
@@ -520,6 +521,27 @@ export async function cancelGameAction(
         ? `Game cancelled — ${result.refundedCount} player${result.refundedCount === 1 ? "" : "s"} refunded ${formatNaira(result.refundedKobo)} total.`
         : "Game cancelled.",
   };
+}
+
+export async function removeGameParticipantAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "AUTH_REQUIRED" };
+
+  const gameId = String(formData.get("gameId") ?? "");
+  const targetUserId = String(formData.get("userId") ?? "");
+  const slug = String(formData.get("slug") ?? "");
+  const reason = String(formData.get("reason") ?? "").trim();
+
+  const result = await removeGameParticipant(gameId, targetUserId, reason, user.id, user.role === "admin");
+  if (!result.ok) return { ok: false, error: result.error };
+
+  revalidatePath(`/games/${slug}`);
+  revalidatePath("/games");
+  revalidatePath("/dashboard");
+  return { ok: true, message: "Player removed and refunded." };
 }
 
 export async function decideGameMinimumAction(
@@ -3059,8 +3081,8 @@ export async function updateProfilePhotoAction(
   if (!file.type.startsWith("image/")) {
     return { ok: false, error: "Profile photo must be an image." };
   }
-  if (file.size > 6 * 1024 * 1024) {
-    return { ok: false, error: "Photo is too large — keep it under 6MB." };
+  if (file.size > 4 * 1024 * 1024) {
+    return { ok: false, error: "Photo is too large — keep it under 4MB." };
   }
 
   const uploaded = await uploadProfilePhoto(user.id, file);

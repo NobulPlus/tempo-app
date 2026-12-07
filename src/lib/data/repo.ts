@@ -989,7 +989,7 @@ export type JoinResult =
       paidKobo: number;
       paymentDeadline: string | null;
     }
-  | { ok: false; error: string };
+  | { ok: false; error: string; shortfallKobo?: number };
 
 /** now + 48h, capped so a hold can never outlive kickoff with no time left
  * to reallocate the spot. Shared by every place that opens a payment hold
@@ -1124,7 +1124,17 @@ export async function joinGame(gameId: string, userId: string): Promise<JoinResu
   if (!demoMode()) {
     const sb = await createClient();
     const { data, error } = await sb.rpc("join_game", { p_game_id: gameId });
-    if (error) return { ok: false, error: error.message };
+    if (error) {
+      const shortfallMatch = error.message.match(/insufficient wallet balance:(\d+)/);
+      if (shortfallMatch) {
+        return {
+          ok: false,
+          error: "Not enough Tempo credit to cover this — top up the difference to join.",
+          shortfallKobo: Number(shortfallMatch[1]),
+        };
+      }
+      return { ok: false, error: error.message };
+    }
     const row = camelize<GameParticipant>(data);
     return {
       ok: true,
@@ -1271,6 +1281,50 @@ export async function leaveGame(
   if (mine.paidKobo > 0 && new Date(game.startsAt).getTime() - Date.now() >= sixHoursMs) {
     demoRefundGameParticipant(userId, mine.paidKobo, "game_refund");
   }
+
+  demoPromoteNextWaitlisted(gameId);
+  demoRefreshGameMinimumStatus(gameId);
+  return { ok: true };
+}
+
+/** Host (or admin) removes one player from the roster — unlike leaveGame(),
+ * this is never the player's choice, so the refund is always full with no
+ * 6-hour cutoff. Distinct from cancelGame(), which calls off the whole game. */
+export async function removeGameParticipant(
+  gameId: string,
+  targetUserId: string,
+  reason: string,
+  callerId: string,
+  isAdmin: boolean,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!demoMode()) {
+    const sb = await createClient();
+    const { error } = await sb.rpc("remove_game_participant", {
+      p_game_id: gameId,
+      p_user_id: targetUserId,
+      p_reason: reason,
+    });
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  }
+
+  const s = store();
+  const game = s.games.find((g) => g.id === gameId);
+  if (!game) return { ok: false, error: "Game not found." };
+  if (game.hostId !== callerId && !isAdmin) return { ok: false, error: "Not authorized." };
+  if (reason.trim().length < 5) return { ok: false, error: "Give a reason for the player." };
+  if (game.status === "cancelled") return { ok: false, error: "Game is already cancelled." };
+  if (targetUserId === game.hostId) {
+    return { ok: false, error: "The host cannot remove themselves — cancel the game instead." };
+  }
+  const row = s.participants.find(
+    (p) => p.gameId === gameId && p.userId === targetUserId && p.status !== "withdrawn",
+  );
+  if (!row) return { ok: false, error: "That player is not on this roster." };
+
+  row.status = "withdrawn";
+  row.paymentDeadline = null;
+  if (row.paidKobo > 0) demoRefundGameParticipant(targetUserId, row.paidKobo, "game_refund");
 
   demoPromoteNextWaitlisted(gameId);
   demoRefreshGameMinimumStatus(gameId);
