@@ -1667,6 +1667,7 @@ const hostSchema = z.object({
   pricePerPlayerNaira: z.coerce.number().int().min(0).max(200000),
   bibsProvided: z.coerce.boolean().optional(),
   preconfirmedPlayerCount: z.coerce.number().int().min(0).optional(),
+  hostPlaying: z.coerce.boolean().optional(),
   venueName: z.string().min(2).max(120).optional(),
   venueArea: z.string().min(2).max(60).optional(),
   venueAddress: z.string().min(5).max(240).optional(),
@@ -1695,6 +1696,7 @@ export async function createGameAction(
     pricePerPlayerNaira: formData.get("pricePerPlayerNaira"),
     bibsProvided: formData.get("bibsProvided") === "on",
     preconfirmedPlayerCount: formData.get("preconfirmedPlayerCount") || undefined,
+    hostPlaying: formData.get("hostPlaying") === "on",
     venueName: formData.get("venueName") || undefined,
     venueArea: formData.get("venueArea") || undefined,
     venueAddress: formData.get("venueAddress") || undefined,
@@ -1710,14 +1712,17 @@ export async function createGameAction(
   const isExistingSession = Boolean(v.existingBookingId);
   const isOffPlatform = Boolean(v.venueName);
   const preconfirmedPlayerCount = v.preconfirmedPlayerCount ?? 0;
+  const hostPlaying = isExistingSession ? true : Boolean(v.hostPlaying);
+  const hostSeat = hostPlaying ? 1 : 0;
   if (!isExistingSession && !isOffPlatform && !v.slotId) return { ok: false, error: "Pick a time slot." };
   if (isExistingSession && !v.preconfirmedPlayerCount) return { ok: false, error: "Enter the players already confirmed." };
   if (isExistingSession && preconfirmedPlayerCount >= v.capacity) {
     return { ok: false, error: "Leave at least one space for Tempo players." };
   }
-  // "new" and off-platform modes also seat the host as a confirmed player,
-  // so the bound leaves room for them too — existing-session doesn't.
-  if (!isExistingSession && preconfirmedPlayerCount > v.capacity - 1) {
+  // "new" and off-platform modes may also seat the host as a confirmed
+  // player, so the bound leaves room for them too when they're playing —
+  // existing-session doesn't, that mode has its own explicit convention.
+  if (!isExistingSession && preconfirmedPlayerCount > v.capacity - hostSeat) {
     return { ok: false, error: "Leave at least one space for Tempo players." };
   }
   if (v.minimumToGuarantee > v.capacity) {
@@ -1748,6 +1753,7 @@ export async function createGameAction(
       p_ends_at: v.endsAt,
       p_activity_type: v.activityType ?? "football",
       p_preconfirmed_player_count: preconfirmedPlayerCount,
+      p_host_playing: hostPlaying,
     });
     if (error) return { ok: false, error: error.message };
     revalidatePath("/games");
@@ -1769,19 +1775,21 @@ export async function createGameAction(
       hostPaidKobo: 0, hostReimbursedKobo: 0,
       preconfirmedPlayerCount, activityType: v.activityType ?? "football",
       minimumDecisionDeadline: new Date(Math.max(Date.now(), new Date(v.startsAt!).getTime() - 6 * 60 * 60 * 1000)).toISOString(),
-      minimumDecisionStatus: 1 + preconfirmedPlayerCount >= v.minimumToGuarantee ? "not_needed" : "pending",
+      minimumDecisionStatus: hostSeat + preconfirmedPlayerCount >= v.minimumToGuarantee ? "not_needed" : "pending",
       createdAt: new Date().toISOString(),
     });
-    s.participants.push({
-      id: `gp-${slug}-${user.id}`,
-      gameId,
-      userId: user.id,
-      joinedAt: new Date().toISOString(),
-      paidKobo: 0,
-      status: "confirmed",
-      checkInCode: `GME-${Math.random().toString(36).slice(2, 10).toUpperCase()}`,
-      attendanceStatus: "booked",
-    });
+    if (hostPlaying) {
+      s.participants.push({
+        id: `gp-${slug}-${user.id}`,
+        gameId,
+        userId: user.id,
+        joinedAt: new Date().toISOString(),
+        paidKobo: 0,
+        status: "confirmed",
+        checkInCode: `GME-${Math.random().toString(36).slice(2, 10).toUpperCase()}`,
+        attendanceStatus: "booked",
+      });
+    }
     revalidatePath("/", "layout");
     revalidatePath("/games");
     redirect(`/games/${slug}`);
@@ -1876,7 +1884,7 @@ export async function createGameAction(
       minimumDecisionDeadline: new Date(
         Math.max(Date.now(), new Date(slot.startsAt).getTime() - 6 * 60 * 60 * 1000),
       ).toISOString(),
-      minimumDecisionStatus: 1 + preconfirmedPlayerCount >= v.minimumToGuarantee ? "not_needed" : "pending",
+      minimumDecisionStatus: hostSeat + preconfirmedPlayerCount >= v.minimumToGuarantee ? "not_needed" : "pending",
       createdAt: new Date().toISOString(),
     });
 
@@ -1895,17 +1903,18 @@ export async function createGameAction(
       createdAt: new Date().toISOString(),
     });
 
-    // The host is automatically the first player.
-    s.participants.push({
-      id: `gp-${slug}-${user.id}`,
-      gameId,
-      userId: user.id,
-      joinedAt: new Date().toISOString(),
-      paidKobo: 0,
-      status: "confirmed",
-      checkInCode: `GME-${Math.random().toString(36).slice(2, 10).toUpperCase()}`,
-      attendanceStatus: "booked",
-    });
+    if (hostPlaying) {
+      s.participants.push({
+        id: `gp-${slug}-${user.id}`,
+        gameId,
+        userId: user.id,
+        joinedAt: new Date().toISOString(),
+        paidKobo: 0,
+        status: "confirmed",
+        checkInCode: `GME-${Math.random().toString(36).slice(2, 10).toUpperCase()}`,
+        attendanceStatus: "booked",
+      });
+    }
 
     revalidatePath("/", "layout");
     revalidatePath("/games");
@@ -1935,6 +1944,7 @@ export async function createGameAction(
       p_price_per_player_kobo: v.pricePerPlayerNaira * 100,
       p_bibs_provided: Boolean(v.bibsProvided),
       p_preconfirmed_player_count: preconfirmedPlayerCount,
+      p_host_playing: hostPlaying,
     });
 
     if (error) {
@@ -1972,6 +1982,7 @@ export async function createGameAction(
       bibs_provided: Boolean(v.bibsProvided),
       pitch_name: slot.pitch.name,
       venue_name: slot.pitch.venue.name,
+      host_playing: hostPlaying,
     },
   });
 }

@@ -89,6 +89,7 @@ export function HostForm({
   const [offPlatformAgree, setOffPlatformAgree] = useState(false);
   const [level, setLevel] = useState<string>("casual");
   const [capacity, setCapacity] = useState(10);
+  const [hostPlaying, setHostPlaying] = useState(true);
   const [preconfirmed, setPreconfirmed] = useState(0);
   const [minimum, setMinimum] = useState(8);
   const [dateKey, setDateKey] = useState(initialSlot ? slotDateKey(initialSlot.startsAt) : "all");
@@ -146,6 +147,10 @@ export function HostForm({
     }, {});
   }, [filteredSlots]);
 
+  // "existing" mode has its own convention: the host's own slot is already
+  // part of preconfirmedPlayerCount ("include yourself and everyone already
+  // committed"), so the toggle only applies to "new" and "off_platform".
+  const hostSeat = mode === "existing" ? 0 : hostPlaying ? 1 : 0;
   const selectedCostKobo = mode === "existing" ? booking?.totalKobo ?? 0 : slot?.priceKobo ?? 0;
   const suggested = useMemo(() => {
     if (!selectedCostKobo) return 0;
@@ -573,7 +578,9 @@ export function HostForm({
               onChange={(value) => {
                 setCapacity(value);
                 if (minimum > value) setMinimum(value);
-                if (preconfirmed >= value) setPreconfirmed(Math.max(1, value - 1));
+                if (preconfirmed > value - (mode === "existing" ? 1 : hostSeat)) {
+                  setPreconfirmed(Math.max(mode === "existing" ? 1 : 0, value - (mode === "existing" ? 1 : hostSeat)));
+                }
               }}
             />
 
@@ -583,10 +590,12 @@ export function HostForm({
                 name="preconfirmedPlayerCount"
                 label={mode === "existing" ? "Players already confirmed" : "Other players already confirmed"}
                 min={mode === "existing" ? 1 : 0}
-                max={Math.max(mode === "existing" ? 1 : 0, capacity - 1)}
+                max={Math.max(mode === "existing" ? 1 : 0, capacity - (mode === "existing" ? 1 : hostSeat))}
                 value={preconfirmed}
                 onChange={(value) =>
-                  setPreconfirmed(Math.min(Math.max(mode === "existing" ? 1 : 0, value), capacity - 1))
+                  setPreconfirmed(
+                    Math.min(Math.max(mode === "existing" ? 1 : 0, value), capacity - (mode === "existing" ? 1 : hostSeat)),
+                  )
                 }
               />
               <p className="mt-1.5 text-[12px] text-ink-muted">
@@ -595,6 +604,33 @@ export function HostForm({
                   : "Not counting yourself — anyone you've already got outside Tempo. The rest of the spots publish for anyone to join."}
               </p>
             </div>
+
+            {mode !== "existing" && (
+              <div className="sm:col-span-2">
+                <label className="flex items-center gap-3 text-[14px] text-ink-soft">
+                  <input
+                    type="checkbox"
+                    name="hostPlaying"
+                    checked={hostPlaying}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setHostPlaying(checked);
+                      const newHostSeat = checked ? 1 : 0;
+                      if (preconfirmed > capacity - newHostSeat) {
+                        setPreconfirmed(Math.max(0, capacity - newHostSeat));
+                      }
+                    }}
+                    className="h-4 w-4 accent-[#00e676]"
+                  />
+                  I&apos;ll be playing too
+                </label>
+                <p className="mt-1.5 text-[12px] text-ink-muted">
+                  {hostPlaying
+                    ? "You take one of the spots automatically."
+                    : "You're organizing but not playing — all spots are open to others."}
+                </p>
+              </div>
+            )}
 
             <div>
               <NumberField
@@ -732,7 +768,11 @@ export function HostForm({
                 <div className="space-y-2 text-[12.5px] leading-relaxed text-ink-soft">
                   <p className="flex items-start gap-2">
                     <UsersIcon size={14} className="mt-0.5 shrink-0 text-green" />
-                    {mode === "existing" ? "Your confirmed regulars are counted before Tempo opens the remaining spaces." : "You&apos;re counted as the first player automatically."}
+                    {mode === "existing"
+                      ? "Your confirmed regulars are counted before Tempo opens the remaining spaces."
+                      : hostPlaying
+                        ? "You're counted as the first player automatically."
+                        : "You're organizing this one without taking a spot yourself."}
                   </p>
                   <p className="flex items-start gap-2">
                     <ShieldIcon size={14} className="mt-0.5 shrink-0 text-green" />
