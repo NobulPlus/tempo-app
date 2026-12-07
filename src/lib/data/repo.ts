@@ -2714,14 +2714,22 @@ export async function getVenueById(id: string): Promise<Venue | null> {
   return store().venues.find((v) => v.id === id) ?? null;
 }
 
-/** Distinct venue areas — powers the area-based footer. */
+/** Distinct venue areas — only for venues with at least one active pitch,
+ * so a delisted or leftover test venue (no bookable pitch) can't leave its
+ * area showing up as a selectable location with nothing behind it. */
 export async function listAreas(): Promise<string[]> {
   if (!demoMode()) {
     const sb = await createClient();
-    const { data } = await sb.from("venues").select("area");
+    const { data } = await sb
+      .from("venues")
+      .select("area, pitches!inner(active)")
+      .eq("pitches.active", true);
     return Array.from(new Set((data ?? []).map((v) => v.area as string))).sort();
   }
-  return Array.from(new Set(store().venues.map((v) => v.area))).sort();
+  const activeVenueIds = new Set(store().pitches.filter((p) => p.active).map((p) => p.venueId));
+  return Array.from(
+    new Set(store().venues.filter((v) => activeVenueIds.has(v.id)).map((v) => v.area)),
+  ).sort();
 }
 
 /** Distinct active pitch sizes — so the size filter only ever offers
