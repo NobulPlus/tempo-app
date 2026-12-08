@@ -27,9 +27,6 @@ export function GameCard({ game }: { game: GameFull }) {
           {game.level[0].toUpperCase() + game.level.slice(1)}
         </span>
         <GuaranteePill guaranteed={state.guaranteed} minimum={game.minimumToGuarantee} />
-        {!venue.verified && (
-          <span className="chip-t !border-orange/35 !bg-orange/10 !text-orange">Not verified by Tempo</span>
-        )}
         {game.squad && (
           <span className="chip-t !border-blue/30 !bg-blue/10 !text-blue">{game.squad.name}</span>
         )}

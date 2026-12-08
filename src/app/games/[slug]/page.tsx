@@ -134,11 +134,6 @@ export default async function GamePage({
                 <GuaranteePill guaranteed={state.guaranteed} minimum={game.minimumToGuarantee} />
                 <span className="chip-t capitalize">{game.level}</span>
                 {game.bibsProvided && <span className="chip-t">Bibs provided</span>}
-                {!venue.verified && (
-                  <span className="chip-t !border-orange/35 !bg-orange/10 !text-orange">
-                    Host-provided venue · not verified by Tempo
-                  </span>
-                )}
                 {game.squad && (
                   <Link href={`/squads/${game.squad.slug}`} className="chip-t !border-blue/30 !bg-blue/10 !text-blue">
                     {game.squad.name}
@@ -173,9 +168,10 @@ export default async function GamePage({
                 <span className="chip-t">{venue.size}</span>
               </div>
 
-              {!venue.verified && game.offPlatformVenue?.address && (
-                <p className="relative mt-2 text-[13px] text-ink-muted">
-                  {game.offPlatformVenue.address} — entered by the host, not verified by Tempo.
+              {!venue.verified && (
+                <p className="relative mt-2 text-[12px] text-ink-muted">
+                  {game.offPlatformVenue?.address ? `${game.offPlatformVenue.address} — ` : ""}
+                  Host-arranged venue, not verified by Tempo.
                 </p>
               )}
 
