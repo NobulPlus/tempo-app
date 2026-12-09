@@ -218,14 +218,28 @@ export function OnboardingTour({
     : null;
 
   const cardWidth = 288;
+  const arrowSize = 12;
   let cardStyle: React.CSSProperties;
+  let arrowStyle: React.CSSProperties | null = null;
   if (highlight) {
     const belowSpace = window.innerHeight - (highlight.top + highlight.height);
     const placeBelow = belowSpace > 190;
-    const left = Math.min(Math.max(highlight.left, 12), window.innerWidth - cardWidth - 12);
+    const cardLeft = Math.min(Math.max(highlight.left, 12), window.innerWidth - cardWidth - 12);
+    // Both branches land the card's facing edge at this same `top` number —
+    // directly for the below case, and via translateY(-100%) flipping it to
+    // mean the bottom edge for the above case — so the arrow (which sits
+    // astride that edge) can use one shared formula for both.
+    const cardEdgeY = placeBelow ? highlight.top + highlight.height + 12 : highlight.top - 12;
     cardStyle = placeBelow
-      ? { top: highlight.top + highlight.height + 12, left }
-      : { top: highlight.top - 12, left, transform: "translateY(-100%)" };
+      ? { top: cardEdgeY, left: cardLeft }
+      : { top: cardEdgeY, left: cardLeft, transform: "translateY(-100%)" };
+
+    const targetCenterX = highlight.left + highlight.width / 2;
+    const arrowLeft = Math.min(
+      Math.max(targetCenterX - arrowSize / 2, cardLeft + 14),
+      cardLeft + cardWidth - 14 - arrowSize,
+    );
+    arrowStyle = { top: cardEdgeY - arrowSize / 2, left: arrowLeft };
   } else {
     cardStyle = { top: "50%", left: "50%", transform: "translate(-50%, -50%)" };
   }
@@ -240,6 +254,12 @@ export function OnboardingTour({
         />
       )}
       {!highlight && <div className="absolute inset-0 bg-[rgba(5,10,20,0.6)]" />}
+      {arrowStyle && (
+        <div
+          className="pointer-events-none absolute h-3 w-3 rotate-45 rounded-[2px] border border-glass-border bg-bg-card"
+          style={arrowStyle}
+        />
+      )}
       <div
         className="absolute w-[288px] rounded-2xl border border-glass-border bg-bg-card p-4 shadow-xl"
         style={cardStyle}
