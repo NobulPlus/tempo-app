@@ -11,6 +11,7 @@ const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
       { label: "Host a Game", href: "/host" },
       { label: "Players", href: "/players" },
       { label: "Membership", href: "/membership" },
+      { label: "FAQ", href: "/faq" },
     ],
   },
   {
