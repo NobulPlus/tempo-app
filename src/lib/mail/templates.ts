@@ -370,6 +370,64 @@ View details: ${input.viewUrl}${textFooter()}`;
   return { subject: `Kicking off in ${label} — ${input.title}`, html, text };
 }
 
+const FILL_DISCOUNT_COPY: Record<1 | 2 | 3, { badge: string; headline: (title: string) => string }> = {
+  1: { badge: "30% off", headline: (title) => `${title} is 30% off right now` },
+  2: { badge: "45% off", headline: (title) => `${title} is 45% off — kicking off soon` },
+  3: { badge: "Free", headline: (title) => `Last spots in ${title} are free` },
+};
+
+/** One of three escalating fill-rate nudges (0081_game_fill_discount.sql) —
+ * broadcast to every user when a hosted game is under-filled close to
+ * kickoff. Same shape as eventReminderEmail above. */
+export function gameFillDiscountEmail(input: {
+  fullName: string;
+  tier: 1 | 2 | 3;
+  title: string;
+  venueName: string;
+  address: string;
+  kickoffISO: string;
+  priceKobo: number;
+  viewUrl: string;
+}): EmailContent {
+  const firstName = input.fullName.split(" ")[0];
+  const when = `${formatDayShort(input.kickoffISO)}, ${formatTime(input.kickoffISO)}`;
+  const copy = FILL_DISCOUNT_COPY[input.tier];
+  const priceLabel = input.priceKobo === 0 ? "Free" : formatNaira(input.priceKobo);
+  const subject = copy.headline(input.title);
+
+  const html = emailLayout({
+    previewText: subject,
+    ctaLabel: input.priceKobo === 0 ? "Grab a free spot" : "Join at this price",
+    ctaUrl: input.viewUrl,
+    bodyHtml: `
+      <p style="margin:0;">Hey ${firstName},</p>
+      <p style="margin:12px 0 0;"><strong>${input.title}</strong> still has room, and the price just dropped to help fill it.</p>
+      ${highlightBox([
+        ["Price now", `${priceLabel} (${copy.badge})`],
+        ["Venue", input.venueName],
+        ["Address", input.address],
+        ["Kickoff", when],
+      ])}
+      <p style="margin:16px 0 0;">This price holds until kickoff, but spots are limited — first come, first served.</p>
+    `,
+  });
+
+  const text = `Hey ${firstName},
+
+${input.title} still has room, and the price just dropped to help fill it.
+
+Price now: ${priceLabel} (${copy.badge})
+Venue: ${input.venueName}
+Address: ${input.address}
+Kickoff: ${when}
+
+This price holds until kickoff, but spots are limited.
+
+${input.priceKobo === 0 ? "Grab a free spot" : "Join at this price"}: ${input.viewUrl}${textFooter()}`;
+
+  return { subject, html, text };
+}
+
 export function membershipExpiryReminderEmail(input: {
   fullName: string;
   plan: "player" | "host";

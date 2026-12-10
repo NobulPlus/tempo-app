@@ -795,11 +795,24 @@ function mapGameRow(row: Record<string, unknown>): GameFull {
       : c.venueName
         ? { name: c.venueName, area: c.venueArea ?? "", address: c.venueAddress ?? "" }
         : null,
+    discountPercent: c.discountPercent ?? 0,
+    discountExpiresAt: c.discountExpiresAt ?? null,
+    effectivePricePerPlayerKobo: effectivePrice(c.pricePerPlayerKobo, c.discountPercent, c.discountExpiresAt),
+    fillBroadcastEnabled: c.fillBroadcastEnabled ?? true,
     // A payment hold occupies a real spot, same as a fully-paid one.
     filled:
       (c.preconfirmedPlayerCount ?? 0) +
       participants.filter((p) => p.status === "confirmed" || p.status === "pending_payment").length,
   };
+}
+
+/** Mirrors the SQL effective_price_per_player_kobo() function
+ * (0081_game_fill_discount.sql) so the server-rendered price always agrees
+ * with what the payment-completion guard will actually accept. */
+function effectivePrice(priceKobo: number, discountPercent?: number | null, discountExpiresAt?: string | null): number {
+  if (!discountExpiresAt || new Date(discountExpiresAt).getTime() <= Date.now()) return priceKobo;
+  const pct = discountPercent ?? 0;
+  return Math.round((priceKobo * (100 - pct)) / 100);
 }
 
 function hydrateGame(g: Omit<Game, "participants" | "filled">): GameFull {
@@ -819,6 +832,10 @@ function hydrateGame(g: Omit<Game, "participants" | "filled">): GameFull {
     pitch,
     host,
     participants,
+    discountPercent: g.discountPercent ?? 0,
+    discountExpiresAt: g.discountExpiresAt ?? null,
+    effectivePricePerPlayerKobo: effectivePrice(g.pricePerPlayerKobo, g.discountPercent, g.discountExpiresAt),
+    fillBroadcastEnabled: g.fillBroadcastEnabled ?? true,
     filled:
       (g.preconfirmedPlayerCount ?? 0) +
       participants.filter((p) => p.status === "confirmed" || p.status === "pending_payment").length,

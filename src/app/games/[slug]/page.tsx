@@ -339,7 +339,8 @@ export default async function GamePage({
                 <JoinButton
                   gameId={game.id}
                   slug={game.slug}
-                  priceKobo={game.pricePerPlayerKobo}
+                  priceKobo={game.effectivePricePerPlayerKobo ?? game.pricePerPlayerKobo}
+                  originalPriceKobo={game.pricePerPlayerKobo}
                   isMember={Boolean(mine)}
                   isWaitlisted={mine?.status === "waitlist"}
                   isPendingPayment={mine?.status === "pending_payment"}

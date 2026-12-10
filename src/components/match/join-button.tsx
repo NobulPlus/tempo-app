@@ -22,6 +22,7 @@ export function JoinButton({
   gameId,
   slug,
   priceKobo,
+  originalPriceKobo,
   isMember,
   isWaitlisted,
   isPendingPayment,
@@ -40,6 +41,7 @@ export function JoinButton({
   gameId: string;
   slug: string;
   priceKobo: number;
+  originalPriceKobo?: number;
   isMember: boolean;
   isWaitlisted: boolean;
   isPendingPayment: boolean;
@@ -223,27 +225,36 @@ export function JoinButton({
         <>
           {(() => {
             const canUseCredit = walletBalanceKobo >= priceKobo;
+            const discounted = Boolean(originalPriceKobo && originalPriceKobo > priceKobo);
             return (
               <>
-          <button
-            onClick={() => run(() => joinGameAction(gameId, slug, priceKobo, provider))}
-            disabled={pending}
-            className={`btn-t w-full ${spotsLeft === 0 ? "btn-ghost-t" : "btn-green-t"}`}
-          >
-            {pending
-              ? "Joining…"
-              : spotsLeft === 0
-                ? "Join the waitlist"
-                : `Join game — ${formatNaira(priceKobo)}`}
-          </button>
-          {spotsLeft > 0 && (
-            <PaymentChannelPicker
-              value={provider}
-              onChange={setProvider}
-              canUseCredit={canUseCredit}
-              walletBalanceKobo={walletBalanceKobo}
-            />
-          )}
+                {discounted && spotsLeft > 0 && (
+                  <p className="mb-2 flex items-center justify-center gap-2 text-center text-[13px] font-semibold text-orange">
+                    <span className="text-ink-muted line-through">{formatNaira(originalPriceKobo!)}</span>
+                    {priceKobo === 0 ? "Free — last spots!" : `${formatNaira(priceKobo)} — filling up fast`}
+                  </p>
+                )}
+                <button
+                  onClick={() => run(() => joinGameAction(gameId, slug, priceKobo, provider))}
+                  disabled={pending}
+                  className={`btn-t w-full ${spotsLeft === 0 ? "btn-ghost-t" : "btn-green-t"}`}
+                >
+                  {pending
+                    ? "Joining…"
+                    : spotsLeft === 0
+                      ? "Join the waitlist"
+                      : priceKobo === 0
+                        ? "Join game — free"
+                        : `Join game — ${formatNaira(priceKobo)}`}
+                </button>
+                {spotsLeft > 0 && (
+                  <PaymentChannelPicker
+                    value={provider}
+                    onChange={setProvider}
+                    canUseCredit={canUseCredit}
+                    walletBalanceKobo={walletBalanceKobo}
+                  />
+                )}
               </>
             );
           })()}

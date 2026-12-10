@@ -360,7 +360,7 @@ export async function joinGameAction(
     }
 
     const paidKobo = Number(participant.paid_kobo ?? 0);
-    const dueKobo = Math.max(0, game.pricePerPlayerKobo - paidKobo);
+    const dueKobo = Math.max(0, (game.effectivePricePerPlayerKobo ?? game.pricePerPlayerKobo) - paidKobo);
     if (dueKobo <= 0) {
       revalidatePath(`/games/${slug}`);
       return { ok: true, message: "You're in. See you on the pitch." };
@@ -460,7 +460,7 @@ export async function payGameBalanceAction(
     if (!participant || participant.status !== "pending_payment") {
       return { ok: false, error: "No payment is due." };
     }
-    const dueKobo = Math.max(0, game.pricePerPlayerKobo - participant.paidKobo);
+    const dueKobo = Math.max(0, (game.effectivePricePerPlayerKobo ?? game.pricePerPlayerKobo) - participant.paidKobo);
     if (dueKobo <= 0) return { ok: true, message: "You're all paid up. See you on the pitch." };
 
     return startExactPayment({
@@ -1670,6 +1670,7 @@ const hostSchema = z.object({
   bibsProvided: z.coerce.boolean().optional(),
   preconfirmedPlayerCount: z.coerce.number().int().min(0).optional(),
   hostPlaying: z.coerce.boolean().optional(),
+  fillBroadcastEnabled: z.coerce.boolean().optional(),
   venueName: z.string().min(2).max(120).optional(),
   venueArea: z.string().min(2).max(60).optional(),
   venueAddress: z.string().min(5).max(240).optional(),
@@ -1699,6 +1700,7 @@ export async function createGameAction(
     bibsProvided: formData.get("bibsProvided") === "on",
     preconfirmedPlayerCount: formData.get("preconfirmedPlayerCount") || undefined,
     hostPlaying: formData.get("hostPlaying") === "on",
+    fillBroadcastEnabled: formData.get("fillBroadcastEnabled") === "on",
     venueName: formData.get("venueName") || undefined,
     venueArea: formData.get("venueArea") || undefined,
     venueAddress: formData.get("venueAddress") || undefined,
@@ -1716,6 +1718,7 @@ export async function createGameAction(
   const preconfirmedPlayerCount = v.preconfirmedPlayerCount ?? 0;
   const hostPlaying = isExistingSession ? true : Boolean(v.hostPlaying);
   const hostSeat = hostPlaying ? 1 : 0;
+  const fillBroadcastEnabled = Boolean(v.fillBroadcastEnabled);
   if (!isExistingSession && !isOffPlatform && !v.slotId) return { ok: false, error: "Pick a time slot." };
   if (isExistingSession && !v.preconfirmedPlayerCount) return { ok: false, error: "Enter the players already confirmed." };
   if (isExistingSession && preconfirmedPlayerCount >= v.capacity) {
@@ -1756,6 +1759,7 @@ export async function createGameAction(
       p_activity_type: v.activityType ?? "football",
       p_preconfirmed_player_count: preconfirmedPlayerCount,
       p_host_playing: hostPlaying,
+      p_fill_broadcast_enabled: fillBroadcastEnabled,
     });
     if (error) return { ok: false, error: error.message };
     revalidatePath("/games");
@@ -1809,6 +1813,7 @@ export async function createGameAction(
       p_price_per_player_kobo: v.pricePerPlayerNaira * 100,
       p_preconfirmed_player_count: preconfirmedPlayerCount,
       p_bibs_provided: Boolean(v.bibsProvided),
+      p_fill_broadcast_enabled: fillBroadcastEnabled,
     });
     if (error) return { ok: false, error: error.message };
     revalidatePath("/games");
@@ -1947,6 +1952,7 @@ export async function createGameAction(
       p_bibs_provided: Boolean(v.bibsProvided),
       p_preconfirmed_player_count: preconfirmedPlayerCount,
       p_host_playing: hostPlaying,
+      p_fill_broadcast_enabled: fillBroadcastEnabled,
     });
 
     if (error) {
@@ -1985,6 +1991,7 @@ export async function createGameAction(
       pitch_name: slot.pitch.name,
       venue_name: slot.pitch.venue.name,
       host_playing: hostPlaying,
+      fill_broadcast_enabled: fillBroadcastEnabled,
     },
   });
 }

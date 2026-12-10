@@ -247,6 +247,12 @@ export interface Game {
   /** How many spots must fill for the game to be guaranteed to go ahead */
   minimumToGuarantee: number;
   pricePerPlayerKobo: number;
+  /** pricePerPlayerKobo after any active fill-rate discount — what joining actually costs right now. Falls back to pricePerPlayerKobo when absent. */
+  effectivePricePerPlayerKobo?: number;
+  discountPercent?: number;
+  discountExpiresAt?: string | null;
+  /** Host-set opt-out from the fill-rate discount broadcast, default on. */
+  fillBroadcastEnabled?: boolean;
   status: GameStatus;
   bibsProvided: boolean;
   /** Players the host has already confirmed outside Tempo before publishing. */

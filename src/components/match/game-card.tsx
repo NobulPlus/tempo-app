@@ -16,6 +16,8 @@ const LEVEL_STYLE: Record<string, string> = {
 export function GameCard({ game }: { game: GameFull }) {
   const state = getMatchState(game);
   const venue = gameVenueSummary(game);
+  const priceKobo = game.effectivePricePerPlayerKobo ?? game.pricePerPlayerKobo;
+  const discounted = priceKobo < game.pricePerPlayerKobo;
 
   return (
     <article className="card-t card-t-hover relative flex flex-col overflow-hidden p-5">
@@ -86,7 +88,12 @@ export function GameCard({ game }: { game: GameFull }) {
 
         <div className="text-right leading-tight">
           <div className="text-[11px] uppercase tracking-wide text-ink-muted">per player</div>
-          <div className="text-[17px] font-bold">{formatNaira(game.pricePerPlayerKobo)}</div>
+          {discounted && (
+            <div className="text-[12px] text-ink-muted line-through">{formatNaira(game.pricePerPlayerKobo)}</div>
+          )}
+          <div className={`text-[17px] font-bold ${discounted ? "text-orange" : ""}`}>
+            {priceKobo === 0 ? "Free" : formatNaira(priceKobo)}
+          </div>
         </div>
       </div>
 
@@ -100,7 +107,9 @@ export function GameCard({ game }: { game: GameFull }) {
           ? "View result"
           : state.spotsLeft === 0
             ? "Join waitlist"
-            : `Join game — ${formatNaira(game.pricePerPlayerKobo)}`}
+            : priceKobo === 0
+              ? "Join game — free"
+              : `Join game — ${formatNaira(priceKobo)}`}
       </Link>
     </article>
   );

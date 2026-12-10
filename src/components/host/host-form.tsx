@@ -90,6 +90,7 @@ export function HostForm({
   const [level, setLevel] = useState<string>("casual");
   const [capacity, setCapacity] = useState(10);
   const [hostPlaying, setHostPlaying] = useState(true);
+  const [fillBroadcastEnabled, setFillBroadcastEnabled] = useState(true);
   const [preconfirmed, setPreconfirmed] = useState(0);
   const [minimum, setMinimum] = useState(8);
   const [dateKey, setDateKey] = useState(initialSlot ? slotDateKey(initialSlot.startsAt) : "all");
@@ -631,6 +632,25 @@ export function HostForm({
                 </p>
               </div>
             )}
+
+            <div className="sm:col-span-2">
+              <label className="flex items-center gap-3 text-[14px] text-ink-soft">
+                <input
+                  type="checkbox"
+                  name="fillBroadcastEnabled"
+                  checked={fillBroadcastEnabled}
+                  onChange={(e) => setFillBroadcastEnabled(e.target.checked)}
+                  className="h-4 w-4 accent-[#00e676]"
+                />
+                Email every Tempo user a discount if this game isn&apos;t filling up
+              </label>
+              <p className="mt-1.5 text-[12px] text-ink-muted">
+                As kickoff gets close, an under-filled game gets an escalating discount
+                (up to free for the last spots) broadcast platform-wide to try to fill
+                it — you absorb the discount, not Tempo. Turn this off for a private or
+                invite-only game.
+              </p>
+            </div>
 
             <div>
               <NumberField
