@@ -350,7 +350,15 @@ function Stat({
 
 /* ------------------------------------------------------------ mini card --- */
 
-export function PlayerChip({ player, note }: { player: PlayerProfile; note?: string }) {
+export function PlayerChip({
+  player,
+  note,
+  noteClassName,
+}: {
+  player: PlayerProfile;
+  note?: string;
+  noteClassName?: string;
+}) {
   return (
     <Link
       href={`/players/${player.handle}`}
@@ -371,7 +379,7 @@ export function PlayerChip({ player, note }: { player: PlayerProfile; note?: str
         <span className="block truncate text-[13.5px] font-semibold group-hover:text-green">
           {player.fullName}
         </span>
-        <span className="block truncate text-[11.5px] text-ink-muted">
+        <span className={`block truncate text-[11.5px] ${noteClassName ?? "text-ink-muted"}`}>
           {note ?? `${player.position ?? "Flex"} · ${player.gamesPlayed} games`}
         </span>
       </span>

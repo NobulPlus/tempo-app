@@ -242,9 +242,10 @@ export default async function GamePage({
                         p.userId === game.hostId
                           ? "Host"
                           : p.status === "pending_payment"
-                            ? "Payment pending"
+                            ? "Joined · payment processing"
                             : `${p.player.position ?? "Flex"} · ${p.player.punctualityScore}% punctual`
                       }
+                      noteClassName={p.status === "pending_payment" ? "text-orange font-semibold" : undefined}
                     />
                     {isHost && !isCancelled && p.userId !== game.hostId && (
                       <RemovePlayerButton
