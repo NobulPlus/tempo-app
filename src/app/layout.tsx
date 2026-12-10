@@ -7,6 +7,7 @@ import { Footer } from "@/components/footer";
 import { ConditionalFooter } from "@/components/conditional-footer";
 import { ToastProvider } from "@/components/toast/toast-provider";
 import { InstallPrompt } from "@/components/pwa/install-prompt";
+import { WhatsAppChatButton } from "@/components/whatsapp-chat-button";
 import { getCurrentUser } from "@/lib/session";
 import { demoMode, getWalletBalance, getUnreadDmThreadCount, getUserNotifications } from "@/lib/data/repo";
 
@@ -128,6 +129,7 @@ export default async function RootLayout({
         </ToastProvider>
 
         <InstallPrompt />
+        <WhatsAppChatButton />
       </body>
     </html>
   );
