@@ -54,11 +54,12 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: bookingHoldsError.message }, { status: 500 });
   }
 
-  const { data: staleMinimumGames, error: minimumError } = await admin.rpc("expire_stale_minimum_decisions");
-  if (minimumError) {
-    console.error("[cron/game-payment-holds] minimum-decision rpc failed:", minimumError);
-    return NextResponse.json({ error: minimumError.message }, { status: 500 });
-  }
+  // Temporarily disabled: this auto-cancelled games before the fill-rate
+  // discount broadcast (0081_game_fill_discount.sql) ever got a chance to
+  // run, since its fixed deadline+2h cancellation point lands earlier than
+  // every discount tier. Re-enable once the timing is reconciled with that
+  // feature.
+  const staleMinimumGames: { game_id: string; game_title: string; venue_name: string; kickoff_at: string }[] = [];
 
   let notified = 0;
   for (const row of expired ?? []) {
