@@ -8,6 +8,15 @@ export function koboToNaira(kobo: number): number {
   return kobo / 100;
 }
 
+/** ₦300 flat markup charged on every external (card/bank) payment to join
+ * or complete payment for a hosted game — covers Korapay's gateway cut, per
+ * the internal monetisation doc. The real source of truth is
+ * complete_action_payment_legacy() in
+ * supabase/migrations/0084_game_join_markup.sql; this is for display only.
+ * Never applies to wallet-funded joins or free (₦0) games — those never
+ * reach the external-payment branch at all. */
+export const GAME_JOIN_MARKUP_KOBO = 30000;
+
 export function formatNaira(kobo: number, opts: { compact?: boolean } = {}): string {
   const naira = koboToNaira(kobo);
   if (opts.compact && naira >= 1000) {

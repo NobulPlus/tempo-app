@@ -77,7 +77,7 @@ import {
   getSquadBySlug,
 } from "@/lib/data/repo";
 import type { UserRole, PitchSize, PitchSurface, MessageReportSource, PlayerProfile } from "@/lib/types";
-import { normalisePhone, formatNaira, generateReference, formatDayShort, formatTime } from "@/lib/format";
+import { normalisePhone, formatNaira, generateReference, formatDayShort, formatTime, GAME_JOIN_MARKUP_KOBO } from "@/lib/format";
 import { isSupabaseConfigured, createClient } from "@/lib/supabase/server";
 import { store } from "@/lib/data/store";
 import { redirect } from "next/navigation";
@@ -373,7 +373,7 @@ export async function joinGameAction(
     return startExactPayment({
       kind: "join_game",
       provider,
-      amountKobo: dueKobo,
+      amountKobo: dueKobo + GAME_JOIN_MARKUP_KOBO,
       gameId,
       referencePrefix: "GPY",
       title: "Tempo game spot",
@@ -466,7 +466,7 @@ export async function payGameBalanceAction(
     return startExactPayment({
       kind: "game_balance",
       provider,
-      amountKobo: dueKobo,
+      amountKobo: dueKobo + GAME_JOIN_MARKUP_KOBO,
       gameId,
       participantId: participant.id,
       referencePrefix: "GBL",

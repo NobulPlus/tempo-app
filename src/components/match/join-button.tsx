@@ -11,7 +11,7 @@ import {
   createGameSlotTransferOfferAction,
   type ActionState,
 } from "@/app/actions";
-import { formatNaira, formatDayShort, formatTime } from "@/lib/format";
+import { formatNaira, formatDayShort, formatTime, GAME_JOIN_MARKUP_KOBO } from "@/lib/format";
 import { CheckIcon, CloseIcon, ClockIcon } from "@/components/icons";
 import { ToastContext } from "@/components/toast/toast-provider";
 import { useActionToast } from "@/components/toast/use-action-toast";
@@ -161,12 +161,13 @@ export function JoinButton({
         (() => {
           const dueKobo = Math.max(0, priceKobo - paidKobo);
           const canUseCredit = walletBalanceKobo >= dueKobo;
+          const checkoutDueKobo = dueKobo > 0 && provider !== "wallet" ? dueKobo + GAME_JOIN_MARKUP_KOBO : dueKobo;
           return (
         <>
           <div className="rounded-xl border border-gold/35 bg-gold/12 px-4 py-3.5 text-center">
             <p className="flex items-center justify-center gap-1.5 text-[14px] font-semibold text-gold">
               <ClockIcon size={15} />
-              {formatNaira(dueKobo)} still due
+              {formatNaira(checkoutDueKobo)} still due
             </p>
             <p className="mt-1 text-[12.5px] text-ink-soft">
               {paidKobo > 0 ? `You've paid ${formatNaira(paidKobo)} of ${formatNaira(priceKobo)}. ` : ""}
@@ -180,7 +181,7 @@ export function JoinButton({
             disabled={pending}
             className="btn-t btn-green-t mt-2.5 w-full"
           >
-            {pending ? "Opening checkout..." : `Complete payment — ${formatNaira(dueKobo)}`}
+            {pending ? "Opening checkout..." : `Complete payment — ${formatNaira(checkoutDueKobo)}`}
           </button>
           <PaymentChannelPicker
             value={provider}
@@ -226,12 +227,13 @@ export function JoinButton({
           {(() => {
             const canUseCredit = walletBalanceKobo >= priceKobo;
             const discounted = Boolean(originalPriceKobo && originalPriceKobo > priceKobo);
+            const checkoutPriceKobo = priceKobo > 0 && provider !== "wallet" ? priceKobo + GAME_JOIN_MARKUP_KOBO : priceKobo;
             return (
               <>
                 {discounted && spotsLeft > 0 && (
                   <p className="mb-2 flex items-center justify-center gap-2 text-center text-[13px] font-semibold text-orange">
                     <span className="text-ink-muted line-through">{formatNaira(originalPriceKobo!)}</span>
-                    {priceKobo === 0 ? "Free — last spots!" : `${formatNaira(priceKobo)} — filling up fast`}
+                    {priceKobo === 0 ? "Free — last spots!" : `${formatNaira(checkoutPriceKobo)} — filling up fast`}
                   </p>
                 )}
                 <button
@@ -245,7 +247,7 @@ export function JoinButton({
                       ? "Join the waitlist"
                       : priceKobo === 0
                         ? "Join game — free"
-                        : `Join game — ${formatNaira(priceKobo)}`}
+                        : `Join game — ${formatNaira(checkoutPriceKobo)}`}
                 </button>
                 {spotsLeft > 0 && (
                   <PaymentChannelPicker
