@@ -2150,11 +2150,45 @@ export async function verifySignupOtpAction(
     await sendMail({ to: parsed.data.email, ...welcome });
   }
 
-  // verifyOtp() establishes a session, but the intended flow is
-  // signup -> verify -> log in manually -> dashboard, not straight in.
-  await sb.auth.signOut();
-
+  // verifyOtp() establishes a session, but the intended flow is still
+  // signup -> log in manually -> dashboard, not straight in. The session
+  // stays alive one step longer than before, through /signup/photo, so
+  // that optional step can upload a profile photo as this same user;
+  // completeSignupPhotoAction() is what actually signs them out.
   const next = safeNext(parsed.data.next || "/dashboard");
+  redirect(`/signup/photo?next=${encodeURIComponent(next)}`);
+}
+
+const completeSignupPhotoSchema = z.object({
+  next: z.string().optional(),
+});
+
+export async function completeSignupPhotoAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = completeSignupPhotoSchema.safeParse({ next: formData.get("next") || undefined });
+  const next = safeNext(parsed.success ? parsed.data.next || "/dashboard" : "/dashboard");
+
+  if (!isSupabaseConfigured()) {
+    redirect(`/login?verified=1&next=${encodeURIComponent(next)}`);
+  }
+
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect(`/login?verified=1&next=${encodeURIComponent(next)}`);
+  }
+
+  const file = formData.get("photo");
+  if (file instanceof File && file.size > 0) {
+    if (!file.type.startsWith("image/")) return { ok: false, error: "Profile photo must be an image." };
+    if (file.size > 4 * 1024 * 1024) return { ok: false, error: "Photo is too large — keep it under 4MB." };
+
+    const uploaded = await uploadProfilePhoto(user.id, file);
+    if (!uploaded.ok) return { ok: false, error: uploaded.error };
+    const updated = await updateAvatarUrl(user.id, uploaded.url);
+    if (!updated.ok) return { ok: false, error: updated.error };
+  }
+
+  const sb = await createClient();
+  await sb.auth.signOut();
   redirect(`/login?verified=1&next=${encodeURIComponent(next)}`);
 }
 
