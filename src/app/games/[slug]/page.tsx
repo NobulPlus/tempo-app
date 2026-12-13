@@ -290,7 +290,7 @@ export default async function GamePage({
                   <AddPlayerForm
                     gameId={game.id}
                     slug={game.slug}
-                    priceKobo={game.effectivePricePerPlayerKobo ?? game.pricePerPlayerKobo}
+                    priceKobo={game.pricePerPlayerKobo}
                     walletBalanceKobo={walletBalanceKobo}
                     excludeUserIds={addPlayerExcludeIds}
                     players={addablePlayers}
