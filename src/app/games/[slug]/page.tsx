@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { canManageGameAttendance, getGameBySlug, getGameChatMessages, getGameCheckInCode, getGameCheckInCodes, getWalletBalance, listGames, gameVenueSummary } from "@/lib/data/repo";
+import { canManageGameAttendance, getGameBySlug, getGameChatMessages, getGameCheckInCode, getGameCheckInCodes, getWalletBalance, listGames, listProfiles, gameVenueSummary } from "@/lib/data/repo";
 import { getCurrentUser } from "@/lib/session";
 import { getMatchState, estimateTravelMinutes, leaveByTime } from "@/lib/match";
 import { formatNaira, formatRelativeDay, formatTime, splitKobo } from "@/lib/format";
@@ -12,6 +12,8 @@ import { AttendancePanel } from "@/components/match/attendance-panel";
 import { GameChatPanel } from "@/components/match/game-chat-panel";
 import { PlayerChip } from "@/components/player/player-card";
 import { RemovePlayerButton } from "@/components/match/remove-player-button";
+import { AddPlayerForm } from "@/components/match/add-player-form";
+import { InviteLinkButton } from "@/components/match/invite-button";
 import {
   PinIcon,
   ClockIcon,
@@ -104,6 +106,18 @@ export default async function GamePage({
   );
   const chatMessages = canChat ? await getGameChatMessages(game.id) : [];
   const walletBalanceKobo = user ? await getWalletBalance(user.id) : 0;
+
+  const canAddPlayers = Boolean(
+    user &&
+      !isCancelled &&
+      state.spotsLeft > 0 &&
+      (isHost || (mine && ["confirmed", "pending_payment"].includes(mine.status))),
+  );
+  const rosterUserIds = game.participants
+    .filter((p) => p.status !== "withdrawn")
+    .map((p) => p.userId);
+  const addPlayerExcludeIds = user ? [...rosterUserIds, game.hostId, user.id] : [...rosterUserIds, game.hostId];
+  const addablePlayers = canAddPlayers ? await listProfiles() : [];
 
   const totalPitchKobo = game.pricePerPlayerKobo * game.capacity;
   const { each } = splitKobo(totalPitchKobo, Math.max(1, confirmed.length));
@@ -271,6 +285,19 @@ export default async function GamePage({
                   ))}
               </div>
 
+              {canAddPlayers && (
+                <div className="mt-5 border-t border-glass-border pt-5">
+                  <AddPlayerForm
+                    gameId={game.id}
+                    slug={game.slug}
+                    priceKobo={game.effectivePricePerPlayerKobo ?? game.pricePerPlayerKobo}
+                    walletBalanceKobo={walletBalanceKobo}
+                    excludeUserIds={addPlayerExcludeIds}
+                    players={addablePlayers}
+                  />
+                </div>
+              )}
+
               {waitlist.length > 0 && (
                 <div className="mt-6 border-t border-glass-border pt-5">
                   <h3 className="text-[14px] font-semibold text-ink-soft">
@@ -366,6 +393,7 @@ export default async function GamePage({
                 <WhatsAppIcon size={17} />
                 Share to WhatsApp
               </a>
+              <InviteLinkButton slug={game.slug} />
             </div>
 
             {nearbyAlternatives.length > 0 && (
