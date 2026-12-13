@@ -1088,6 +1088,21 @@ async function startExactPayment(input: {
     checkoutReference = (data as { reference: string }).reference;
   } else {
     const admin = createAdminClient();
+    if (input.gameId) {
+      // A player who retries checkout (closed the banking app, tried again)
+      // leaves their earlier attempt's intent stuck "pending" forever once
+      // this new one succeeds — the reconciliation cron has no way to tell
+      // which of several pending references for the same spot is still
+      // live. Retire every older attempt the moment a new one starts so
+      // there's only ever one candidate reference to verify against Korapay.
+      await admin
+        .from("action_payment_intents")
+        .update({ status: "failed", failure_reason: "superseded by a newer checkout attempt" })
+        .eq("user_id", user.id)
+        .eq("game_id", input.gameId)
+        .eq("kind", input.kind)
+        .eq("status", "pending");
+    }
     const { error } = await admin.from("action_payment_intents").insert({
       reference,
       user_id: user.id,
