@@ -11,7 +11,7 @@ import {
   payGameBalance,
   cancelGame,
   removeGameParticipant,
-  addGameParticipant,
+  addGameParticipants,
   decideGameMinimum,
   settleGameHostReimbursement,
   markGameAttendance,
@@ -556,17 +556,23 @@ export async function addGameParticipantAction(
 
   const gameId = String(formData.get("gameId") ?? "");
   const slug = String(formData.get("slug") ?? "");
-  const targetUserId = String(formData.get("targetUserId") ?? "");
-  if (!targetUserId) return { ok: false, error: "Pick a player to add." };
+  const targetUserIds = formData.getAll("targetUserId").map(String).filter(Boolean);
+  if (targetUserIds.length === 0) return { ok: false, error: "Pick at least one player to add." };
 
-  const result = await addGameParticipant(gameId, targetUserId, user.id, user.role === "admin");
+  const result = await addGameParticipants(gameId, targetUserIds, user.id, user.role === "admin");
   if (!result.ok) return { ok: false, error: result.error, shortfallKobo: result.shortfallKobo };
 
   revalidatePath(`/games/${slug}`);
   revalidatePath("/games");
   revalidatePath("/dashboard");
   revalidatePath("/", "layout");
-  return { ok: true, message: "Player added — you paid for their spot." };
+  return {
+    ok: true,
+    message:
+      targetUserIds.length === 1
+        ? "Player added — you paid for their spot."
+        : `${targetUserIds.length} players added — you paid for their spots.`,
+  };
 }
 
 export async function decideGameMinimumAction(

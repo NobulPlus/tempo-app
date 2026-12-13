@@ -1293,24 +1293,26 @@ export async function leaveGame(
  * friend's spot instead of each person joining and paying individually.
  * Guarantees a real spot: errors if the game is full rather than
  * waitlisting someone who was just paid for. */
-export async function addGameParticipant(
+export async function addGameParticipants(
   gameId: string,
-  targetUserId: string,
+  targetUserIds: string[],
   callerId: string,
   isAdmin: boolean = false,
 ): Promise<{ ok: true } | { ok: false; error: string; shortfallKobo?: number }> {
+  if (targetUserIds.length === 0) return { ok: false, error: "Pick at least one player." };
+
   if (!demoMode()) {
     const sb = await createClient();
-    const { error } = await sb.rpc("add_game_participant", {
+    const { error } = await sb.rpc("add_game_participants", {
       p_game_id: gameId,
-      p_target_user_id: targetUserId,
+      p_target_user_ids: targetUserIds,
     });
     if (error) {
       const shortfallMatch = error.message.match(/insufficient wallet balance:(\d+)/);
       if (shortfallMatch) {
         return {
           ok: false,
-          error: "Not enough Tempo credit to cover their spot — top up the difference first.",
+          error: "Not enough Tempo credit to cover their spots — top up the difference first.",
           shortfallKobo: Number(shortfallMatch[1]),
         };
       }
@@ -1332,34 +1334,42 @@ export async function addGameParticipant(
   if (game.hostId !== callerId && !isAdmin && !callerRow) {
     return { ok: false, error: "Join this game yourself before adding others." };
   }
-  if (targetUserId === callerId) return { ok: false, error: "You cannot add yourself." };
-  const existing = s.participants.find(
-    (p) => p.gameId === gameId && p.userId === targetUserId && p.status !== "withdrawn",
-  );
-  if (existing) return { ok: false, error: "That player is already on this roster." };
+  if (new Set(targetUserIds).size !== targetUserIds.length) {
+    return { ok: false, error: "The same player was picked twice." };
+  }
+  for (const targetUserId of targetUserIds) {
+    if (targetUserId === callerId) return { ok: false, error: "You cannot add yourself." };
+    const existing = s.participants.find(
+      (p) => p.gameId === gameId && p.userId === targetUserId && p.status !== "withdrawn",
+    );
+    if (existing) return { ok: false, error: "That player is already on this roster." };
+  }
 
   const held = (game.preconfirmedPlayerCount ?? 0) + s.participants.filter(
     (p) => p.gameId === gameId && (p.status === "confirmed" || p.status === "pending_payment"),
   ).length;
-  if (held >= game.capacity) return { ok: false, error: "No spots left in this game." };
+  if (held + targetUserIds.length > game.capacity) {
+    return { ok: false, error: `Not enough spots left (only ${Math.max(0, game.capacity - held)} available).` };
+  }
 
   const price = game.pricePerPlayerKobo;
+  const total = price * targetUserIds.length;
   const balance = s.wallets[callerId] ?? 0;
-  if (price > balance) {
+  if (total > balance) {
     return {
       ok: false,
-      error: "Not enough Tempo credit to cover their spot — top up the difference first.",
-      shortfallKobo: price - balance,
+      error: "Not enough Tempo credit to cover their spots — top up the difference first.",
+      shortfallKobo: total - balance,
     };
   }
-  if (price > 0) {
-    s.wallets[callerId] = balance - price;
+  if (total > 0) {
+    s.wallets[callerId] = balance - total;
     s.walletTransactions.push({
       id: `wt-${Date.now()}`,
       userId: callerId,
       type: "game_payment",
       status: "completed",
-      amountKobo: -price,
+      amountKobo: -total,
       balanceAfterKobo: s.wallets[callerId],
       reference: `GAD-${Date.now().toString(36).toUpperCase()}`,
       provider: "wallet",
@@ -1370,18 +1380,20 @@ export async function addGameParticipant(
     });
   }
 
-  s.participants.push({
-    id: `gp-${gameId}-${targetUserId}-${Date.now()}`,
-    gameId,
-    userId: targetUserId,
-    joinedAt: new Date().toISOString(),
-    paidKobo: price,
-    paymentDeadline: null,
-    status: "confirmed",
-    checkInCode: demoCheckInCode("GME"),
-  });
+  for (const targetUserId of targetUserIds) {
+    s.participants.push({
+      id: `gp-${gameId}-${targetUserId}-${Date.now()}`,
+      gameId,
+      userId: targetUserId,
+      joinedAt: new Date().toISOString(),
+      paidKobo: price,
+      paymentDeadline: null,
+      status: "confirmed",
+      checkInCode: demoCheckInCode("GME"),
+    });
+  }
 
-  if (held + 1 >= game.capacity) game.status = "locked";
+  if (held + targetUserIds.length >= game.capacity) game.status = "locked";
   demoRefreshGameMinimumStatus(gameId);
   return { ok: true };
 }
