@@ -559,7 +559,7 @@ export async function addGameParticipantAction(
   const targetUserId = String(formData.get("targetUserId") ?? "");
   if (!targetUserId) return { ok: false, error: "Pick a player to add." };
 
-  const result = await addGameParticipant(gameId, targetUserId, user.id);
+  const result = await addGameParticipant(gameId, targetUserId, user.id, user.role === "admin");
   if (!result.ok) return { ok: false, error: result.error, shortfallKobo: result.shortfallKobo };
 
   revalidatePath(`/games/${slug}`);

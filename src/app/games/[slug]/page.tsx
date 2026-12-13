@@ -111,7 +111,7 @@ export default async function GamePage({
     user &&
       !isCancelled &&
       state.spotsLeft > 0 &&
-      (isHost || (mine && ["confirmed", "pending_payment"].includes(mine.status))),
+      (isHost || user.role === "admin" || (mine && ["confirmed", "pending_payment"].includes(mine.status))),
   );
   const rosterUserIds = game.participants
     .filter((p) => p.status !== "withdrawn")
@@ -384,16 +384,18 @@ export default async function GamePage({
                 />
               </div>
 
-              <a
-                href={`https://wa.me/?text=${shareText}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-t btn-ghost-t mt-2.5 w-full !py-3 !text-[14px]"
-              >
-                <WhatsAppIcon size={17} />
-                Share to WhatsApp
-              </a>
-              <InviteLinkButton slug={game.slug} />
+              <div className="mt-2.5 flex gap-2.5">
+                <a
+                  href={`https://wa.me/?text=${shareText}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-t btn-ghost-t w-1/2 !py-3 !text-[14px]"
+                >
+                  <WhatsAppIcon size={17} />
+                  Share to WhatsApp
+                </a>
+                <InviteLinkButton slug={game.slug} />
+              </div>
             </div>
 
             {nearbyAlternatives.length > 0 && (

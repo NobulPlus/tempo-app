@@ -1297,6 +1297,7 @@ export async function addGameParticipant(
   gameId: string,
   targetUserId: string,
   callerId: string,
+  isAdmin: boolean = false,
 ): Promise<{ ok: true } | { ok: false; error: string; shortfallKobo?: number }> {
   if (!demoMode()) {
     const sb = await createClient();
@@ -1328,7 +1329,7 @@ export async function addGameParticipant(
   const callerRow = s.participants.find(
     (p) => p.gameId === gameId && p.userId === callerId && (p.status === "confirmed" || p.status === "pending_payment"),
   );
-  if (game.hostId !== callerId && !callerRow) {
+  if (game.hostId !== callerId && !isAdmin && !callerRow) {
     return { ok: false, error: "Join this game yourself before adding others." };
   }
   if (targetUserId === callerId) return { ok: false, error: "You cannot add yourself." };
