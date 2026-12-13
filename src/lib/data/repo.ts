@@ -1304,6 +1304,104 @@ export async function leaveGame(
   return { ok: true };
 }
 
+/** Any confirmed/pending-payment participant (or the host, even one who
+ * opted out of playing) can add another existing Tempo user straight onto
+ * the roster, paying for that spot from their own wallet — covering a
+ * friend's spot instead of each person joining and paying individually.
+ * Guarantees a real spot: errors if the game is full rather than
+ * waitlisting someone who was just paid for. */
+export async function addGameParticipant(
+  gameId: string,
+  targetUserId: string,
+  callerId: string,
+): Promise<{ ok: true } | { ok: false; error: string; shortfallKobo?: number }> {
+  if (!demoMode()) {
+    const sb = await createClient();
+    const { error } = await sb.rpc("add_game_participant", {
+      p_game_id: gameId,
+      p_target_user_id: targetUserId,
+    });
+    if (error) {
+      const shortfallMatch = error.message.match(/insufficient wallet balance:(\d+)/);
+      if (shortfallMatch) {
+        return {
+          ok: false,
+          error: "Not enough Tempo credit to cover their spot — top up the difference first.",
+          shortfallKobo: Number(shortfallMatch[1]),
+        };
+      }
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  }
+
+  const s = store();
+  const game = s.games.find((g) => g.id === gameId);
+  if (!game) return { ok: false, error: "Game not found." };
+  if (game.status !== "open" && game.status !== "locked") return { ok: false, error: "Game is not open." };
+  if (new Date(game.startsAt).getTime() <= Date.now()) {
+    return { ok: false, error: "That game has already kicked off." };
+  }
+  const callerRow = s.participants.find(
+    (p) => p.gameId === gameId && p.userId === callerId && (p.status === "confirmed" || p.status === "pending_payment"),
+  );
+  if (game.hostId !== callerId && !callerRow) {
+    return { ok: false, error: "Join this game yourself before adding others." };
+  }
+  if (targetUserId === callerId) return { ok: false, error: "You cannot add yourself." };
+  const existing = s.participants.find(
+    (p) => p.gameId === gameId && p.userId === targetUserId && p.status !== "withdrawn",
+  );
+  if (existing) return { ok: false, error: "That player is already on this roster." };
+
+  const held = (game.preconfirmedPlayerCount ?? 0) + s.participants.filter(
+    (p) => p.gameId === gameId && (p.status === "confirmed" || p.status === "pending_payment"),
+  ).length;
+  if (held >= game.capacity) return { ok: false, error: "No spots left in this game." };
+
+  const price = game.pricePerPlayerKobo;
+  const balance = s.wallets[callerId] ?? 0;
+  if (price > balance) {
+    return {
+      ok: false,
+      error: "Not enough Tempo credit to cover their spot — top up the difference first.",
+      shortfallKobo: price - balance,
+    };
+  }
+  if (price > 0) {
+    s.wallets[callerId] = balance - price;
+    s.walletTransactions.push({
+      id: `wt-${Date.now()}`,
+      userId: callerId,
+      type: "game_payment",
+      status: "completed",
+      amountKobo: -price,
+      balanceAfterKobo: s.wallets[callerId],
+      reference: `GAD-${Date.now().toString(36).toUpperCase()}`,
+      provider: "wallet",
+      providerRef: null,
+      bookingId: null,
+      gameId,
+      createdAt: new Date().toISOString(),
+    });
+  }
+
+  s.participants.push({
+    id: `gp-${gameId}-${targetUserId}-${Date.now()}`,
+    gameId,
+    userId: targetUserId,
+    joinedAt: new Date().toISOString(),
+    paidKobo: price,
+    paymentDeadline: null,
+    status: "confirmed",
+    checkInCode: demoCheckInCode("GME"),
+  });
+
+  if (held + 1 >= game.capacity) game.status = "locked";
+  demoRefreshGameMinimumStatus(gameId);
+  return { ok: true };
+}
+
 /** Host (or admin) removes one player from the roster — unlike leaveGame(),
  * this is never the player's choice, so the refund is always full with no
  * 6-hour cutoff. Distinct from cancelGame(), which calls off the whole game. */

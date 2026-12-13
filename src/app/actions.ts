@@ -11,6 +11,7 @@ import {
   payGameBalance,
   cancelGame,
   removeGameParticipant,
+  addGameParticipant,
   decideGameMinimum,
   settleGameHostReimbursement,
   markGameAttendance,
@@ -544,6 +545,28 @@ export async function removeGameParticipantAction(
   revalidatePath("/games");
   revalidatePath("/dashboard");
   return { ok: true, message: "Player removed and refunded." };
+}
+
+export async function addGameParticipantAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "AUTH_REQUIRED" };
+
+  const gameId = String(formData.get("gameId") ?? "");
+  const slug = String(formData.get("slug") ?? "");
+  const targetUserId = String(formData.get("targetUserId") ?? "");
+  if (!targetUserId) return { ok: false, error: "Pick a player to add." };
+
+  const result = await addGameParticipant(gameId, targetUserId, user.id);
+  if (!result.ok) return { ok: false, error: result.error, shortfallKobo: result.shortfallKobo };
+
+  revalidatePath(`/games/${slug}`);
+  revalidatePath("/games");
+  revalidatePath("/dashboard");
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Player added — you paid for their spot." };
 }
 
 export async function decideGameMinimumAction(
