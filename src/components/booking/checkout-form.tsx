@@ -6,6 +6,7 @@ import { createBookingAction, type ActionState } from "@/app/actions";
 import { formatNaira } from "@/lib/format";
 import { ShieldIcon } from "@/components/icons";
 import { useActionToast } from "@/components/toast/use-action-toast";
+import { useCurrency } from "@/components/currency-provider";
 
 const initial: ActionState = {};
 
@@ -22,6 +23,7 @@ export function CheckoutForm({
 }) {
   const [state, action, pending] = useActionState(createBookingAction, initial);
   useActionToast(state);
+  const { currency, formatMoney } = useCurrency();
   const canUseCredit = walletBalanceKobo >= totalKobo;
 
   return (
@@ -36,13 +38,16 @@ export function CheckoutForm({
         </span>
         <div className="min-w-0 flex-1">
           <div className="text-[12px] text-ink-muted">Amount due now</div>
-          <div className="text-[16px] font-bold">{formatNaira(totalKobo)}</div>
+          <div className="text-[16px] font-bold">{formatMoney(totalKobo)}</div>
+          {currency !== "NGN" && (
+            <div className="mt-0.5 text-[11px] text-ink-muted">Charged as {formatNaira(totalKobo)}</div>
+          )}
         </div>
       </div>
 
       {walletBalanceKobo > 0 && (
         <p className="mt-4 rounded-lg border border-white/10 bg-white/4 px-4 py-3 text-[13.5px] text-ink-soft">
-          You have {formatNaira(walletBalanceKobo)} in Tempo credit.
+          You have {formatMoney(walletBalanceKobo)} in Tempo credit.
           {!canUseCredit && " It can only be used when it covers the full amount."}
         </p>
       )}
@@ -58,7 +63,7 @@ export function CheckoutForm({
             <PaymentOption
               value="wallet"
               label="Tempo credit"
-              hint={`${formatNaira(walletBalanceKobo)} available`}
+              hint={`${formatMoney(walletBalanceKobo)} available`}
             />
           )}
         </div>
@@ -81,7 +86,7 @@ export function CheckoutForm({
       </label>
 
       <button type="submit" disabled={pending} className="btn-t btn-green-t mt-5 w-full">
-        {pending ? "Opening checkout..." : `Pay ${formatNaira(totalKobo)}`}
+        {pending ? "Opening checkout..." : `Pay ${formatMoney(totalKobo)}`}
       </button>
 
       <p className="mt-3 text-center text-[12px] text-ink-muted">

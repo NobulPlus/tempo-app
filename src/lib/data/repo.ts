@@ -1,10 +1,12 @@
 import "server-only";
+import { cache } from "react";
 import { store } from "./store";
 import { camelize } from "./case";
 import { isSupabaseConfigured, createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getMatchState } from "@/lib/match";
 import { distanceKm, generateReference, initialsOf, slugify } from "@/lib/format";
+import type { FxRates } from "@/lib/currency";
 import type {
   Venue,
   Pitch,
@@ -2484,6 +2486,29 @@ export async function getProfileById(id: string): Promise<PlayerProfile | null> 
   }
   return store().profiles.find((p) => p.id === id) ?? null;
 }
+
+// Demo mode has no `fx_rates` table — these mirror 0090_fx_rates.sql's seed
+// values closely enough for the demo experience; they're not read anywhere
+// that actually charges money.
+const DEMO_FX_RATES: FxRates = { USD: 1600, GBP: 2000 };
+
+// Cached per request — GameCard/GameCardMini call this themselves (so no
+// prop-drilling through the ~8 pages that render them), and React dedupes
+// repeated calls within one render pass, so a page listing 20 games still
+// only queries fx_rates once.
+export const getFxRates = cache(async (): Promise<FxRates> => {
+  if (demoMode()) return DEMO_FX_RATES;
+  const sb = await createClient();
+  const { data } = await sb.from("fx_rates").select("currency, rate_to_ngn");
+  const rates = { ...DEMO_FX_RATES };
+  for (const row of data ?? []) {
+    const currency = row.currency as string;
+    if (currency === "USD" || currency === "GBP") {
+      rates[currency] = Number(row.rate_to_ngn);
+    }
+  }
+  return rates;
+});
 
 export async function listProfiles(): Promise<PlayerProfile[]> {
   if (!demoMode()) {

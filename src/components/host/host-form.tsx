@@ -25,6 +25,7 @@ import {
 } from "@/components/icons";
 import { OptionRow } from "@/components/ui/option-row";
 import { useActionToast } from "@/components/toast/use-action-toast";
+import { useCurrency } from "@/components/currency-provider";
 
 const initial: ActionState = {};
 
@@ -76,6 +77,7 @@ export function HostForm({
 }) {
   const [state, action, pending] = useActionState(createGameAction, initial);
   useActionToast(state);
+  const { currency, formatMoney } = useCurrency();
   const initialSlot = initialSlotId ? slots.find((s) => s.id === initialSlotId) : null;
 
   const [slotId, setSlotId] = useState(initialSlot?.id ?? "");
@@ -477,7 +479,7 @@ export function HostForm({
                     {day.count > 0 && (
                       <>
                         <span className="mt-1 block text-[10px] text-ink-muted">{day.count} open</span>
-                        <span className="block truncate text-[10px] font-semibold">{formatNaira(day.minPriceKobo, { compact: true })}</span>
+                        <span className="block truncate text-[10px] font-semibold">{formatMoney(day.minPriceKobo, { compact: true })}</span>
                       </>
                     )}
                   </button>
@@ -777,10 +779,15 @@ export function HostForm({
             {slot && mode === "new" && (
               <div className="mt-4 rounded-2xl border border-gold/30 bg-gold/8 p-4 text-center">
                   <div className="text-[12px] text-ink-muted">You pay now to reserve the pitch</div>
-                <div className="mt-0.5 text-[24px] font-extrabold text-gold">{formatNaira(hostTotalKobo)}</div>
+                <div className="mt-0.5 text-[24px] font-extrabold text-gold">{formatMoney(hostTotalKobo)}</div>
                 <div className="mt-0.5 text-[11.5px] text-ink-muted">
-                  {formatNaira(slot.priceKobo)} pitch hire + 5% service fee
+                  {formatMoney(slot.priceKobo)} pitch hire + 5% service fee
                 </div>
+                {currency !== "NGN" && (
+                  <div className="mt-1.5 text-[11px] text-ink-muted">
+                    Charged as {formatNaira(hostTotalKobo)} — your bank converts this to your card&apos;s currency.
+                  </div>
+                )}
               </div>
             )}
 
@@ -829,13 +836,13 @@ export function HostForm({
                   <PaymentOption
                     value="wallet"
                     label="Tempo credit"
-                    hint={`${formatNaira(walletBalanceKobo)} available`}
+                    hint={`${formatMoney(walletBalanceKobo)} available`}
                   />
                 )}
               </div>
               {slot && walletBalanceKobo > 0 && !canUseCredit && (
                 <p className="mt-2 text-[11.5px] text-ink-muted">
-                  Tempo credit available: {formatNaira(walletBalanceKobo)}. This can only be used when it covers the full amount.
+                  Tempo credit available: {formatMoney(walletBalanceKobo)}. This can only be used when it covers the full amount.
                 </p>
               )}
             </fieldset>}
@@ -861,7 +868,7 @@ export function HostForm({
                   : mode === "off_platform"
                     ? "Publish game"
                     : slot
-                      ? `Pay ${formatNaira(hostTotalKobo)} & publish`
+                      ? `Pay ${formatMoney(hostTotalKobo)} & publish`
                       : "Publish game"}
             </button>
           </div>
@@ -880,6 +887,7 @@ function SlotCard({
   selected: boolean;
   onSelect: () => void;
 }) {
+  const { formatMoney } = useCurrency();
   return (
     <button
       type="button"
@@ -903,7 +911,7 @@ function SlotCard({
       </div>
       <div className="mt-3 flex items-center justify-between border-t border-white/8 pt-3">
         <span className="text-[12px] text-ink-muted">{slot.size}</span>
-        <span className="text-[14px] font-extrabold text-green">{formatNaira(slot.priceKobo)}</span>
+        <span className="text-[14px] font-extrabold text-green">{formatMoney(slot.priceKobo)}</span>
       </div>
     </button>
   );

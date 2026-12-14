@@ -9,8 +9,9 @@ import { ConditionalFooter } from "@/components/conditional-footer";
 import { ToastProvider } from "@/components/toast/toast-provider";
 import { InstallPrompt } from "@/components/pwa/install-prompt";
 import { WhatsAppChatButton } from "@/components/whatsapp-chat-button";
-import { getCurrentUser } from "@/lib/session";
-import { demoMode, getWalletBalance, getUnreadDmThreadCount, getUserNotifications } from "@/lib/data/repo";
+import { getCurrentUser, getDisplayCurrency } from "@/lib/session";
+import { demoMode, getWalletBalance, getUnreadDmThreadCount, getUserNotifications, getFxRates } from "@/lib/data/repo";
+import { CurrencyProvider } from "@/components/currency-provider";
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://playtempo11.com";
 
@@ -91,6 +92,7 @@ export default async function RootLayout({
   const [unreadDmCount, notifications] = user
     ? await Promise.all([getUnreadDmThreadCount(user.id), getUserNotifications(user.id)])
     : [0, []];
+  const [displayCurrency, fxRates] = await Promise.all([getDisplayCurrency(), getFxRates()]);
 
   return (
     <html
@@ -118,15 +120,17 @@ export default async function RootLayout({
         </a>
 
         <ToastProvider>
-          <Nav user={user} isDemo={isDemo} walletBalanceKobo={walletBalanceKobo} unreadDmCount={unreadDmCount} notifications={notifications} />
+          <CurrencyProvider initialCurrency={displayCurrency} rates={fxRates}>
+            <Nav user={user} isDemo={isDemo} walletBalanceKobo={walletBalanceKobo} unreadDmCount={unreadDmCount} notifications={notifications} />
 
-          <main id="main" className="pt-[71px]">
-            {children}
-          </main>
+            <main id="main" className="pt-[71px]">
+              {children}
+            </main>
 
-          <ConditionalFooter>
-            <Footer />
-          </ConditionalFooter>
+            <ConditionalFooter>
+              <Footer />
+            </ConditionalFooter>
+          </CurrencyProvider>
         </ToastProvider>
 
         <InstallPrompt />

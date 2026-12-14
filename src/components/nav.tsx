@@ -21,10 +21,11 @@ import {
   HelpIcon,
 } from "./icons";
 import { ThemeToggle } from "./theme-toggle";
+import { CurrencySwitcher } from "./currency-switcher";
 import { NotificationBell } from "./notification-bell";
 import { OnboardingTour, replayOnboardingTour } from "./onboarding-tour";
 import { signOut } from "@/app/actions";
-import { formatNaira } from "@/lib/format";
+import { useCurrency } from "./currency-provider";
 import type { PlayerProfile } from "@/lib/types";
 import type { UserNotification } from "@/lib/types";
 
@@ -66,6 +67,7 @@ export function Nav({
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const { formatMoney } = useCurrency();
 
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
@@ -127,6 +129,7 @@ export function Nav({
           </nav>
 
           <div className="ml-auto flex items-center gap-3">
+            <CurrencySwitcher />
             <ThemeToggle />
 
             {user && (
@@ -148,7 +151,7 @@ export function Nav({
                   className="hidden items-center gap-1.5 rounded-full border border-glass-border bg-glass px-3 py-[7px] text-[13px] font-semibold text-ink-soft transition hover:border-green/35 hover:text-ink sm:flex"
                 >
                   <WalletIcon size={14} className="text-green" />
-                  {formatNaira(walletBalanceKobo, { compact: true })}
+                  {formatMoney(walletBalanceKobo, { compact: true })}
                 </Link>
                 <Link
                   href="/membership"
@@ -281,7 +284,7 @@ export function Nav({
                     <WalletIcon size={18} className="text-green" />
                     Wallet
                   </span>
-                  <span className="text-green">{formatNaira(walletBalanceKobo, { compact: true })}</span>
+                  <span className="text-green">{formatMoney(walletBalanceKobo, { compact: true })}</span>
                 </Link>
                 <Link
                   href="/membership"

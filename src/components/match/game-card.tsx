@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { getMatchState } from "@/lib/match";
-import { formatNaira, formatRelativeDay, formatTime } from "@/lib/format";
+import { formatRelativeDay, formatTime } from "@/lib/format";
+import { formatMoney } from "@/lib/currency";
+import { getDisplayCurrency } from "@/lib/session";
 import { PinIcon, ClockIcon, StarIcon, BallDetailedIcon } from "@/components/icons";
 import { Countdown, FillBar, HeatPill, GuaranteePill, SpotPips } from "./match-day";
 import type { GameFull } from "@/lib/data/repo";
-import { gameVenueSummary } from "@/lib/data/repo";
+import { gameVenueSummary, getFxRates } from "@/lib/data/repo";
 import { ACTIVITY_OPTIONS, venueOptionLabel } from "@/lib/venue-options";
 
 const LEVEL_STYLE: Record<string, string> = {
@@ -13,11 +15,13 @@ const LEVEL_STYLE: Record<string, string> = {
   competitive: "!border-purple/35 !bg-purple/14 !text-purple",
 };
 
-export function GameCard({ game }: { game: GameFull }) {
+export async function GameCard({ game }: { game: GameFull }) {
   const state = getMatchState(game);
   const venue = gameVenueSummary(game);
   const priceKobo = game.effectivePricePerPlayerKobo ?? game.pricePerPlayerKobo;
   const discounted = priceKobo < game.pricePerPlayerKobo;
+  const [currency, rates] = await Promise.all([getDisplayCurrency(), getFxRates()]);
+  const money = (kobo: number) => formatMoney(kobo, currency, rates);
 
   return (
     <article className="card-t card-t-hover relative flex flex-col overflow-hidden p-5">
@@ -89,10 +93,10 @@ export function GameCard({ game }: { game: GameFull }) {
         <div className="text-right leading-tight">
           <div className="text-[11px] uppercase tracking-wide text-ink-muted">per player</div>
           {discounted && (
-            <div className="text-[12px] text-ink-muted line-through">{formatNaira(game.pricePerPlayerKobo)}</div>
+            <div className="text-[12px] text-ink-muted line-through">{money(game.pricePerPlayerKobo)}</div>
           )}
           <div className={`text-[17px] font-bold ${discounted ? "text-orange" : ""}`}>
-            {priceKobo === 0 ? "Free" : formatNaira(priceKobo)}
+            {priceKobo === 0 ? "Free" : money(priceKobo)}
           </div>
         </div>
       </div>
@@ -109,16 +113,17 @@ export function GameCard({ game }: { game: GameFull }) {
             ? "Join waitlist"
             : priceKobo === 0
               ? "Join game — free"
-              : `Join game — ${formatNaira(priceKobo)}`}
+              : `Join game — ${money(priceKobo)}`}
       </Link>
     </article>
   );
 }
 
 /** Compact variant for the homepage "kicking off soon" rail. */
-export function GameCardMini({ game }: { game: GameFull }) {
+export async function GameCardMini({ game }: { game: GameFull }) {
   const state = getMatchState(game);
   const venue = gameVenueSummary(game);
+  const [currency, rates] = await Promise.all([getDisplayCurrency(), getFxRates()]);
   return (
     <Link
       href={`/games/${game.slug}`}
@@ -141,7 +146,7 @@ export function GameCardMini({ game }: { game: GameFull }) {
       </div>
       <div className="relative mt-2 flex items-center justify-between text-[12.5px]">
         <span className="text-ink-soft">{state.label}</span>
-        <span className="font-semibold">{formatNaira(game.pricePerPlayerKobo, { compact: true })}</span>
+        <span className="font-semibold">{formatMoney(game.pricePerPlayerKobo, currency, rates, { compact: true })}</span>
       </div>
     </Link>
   );

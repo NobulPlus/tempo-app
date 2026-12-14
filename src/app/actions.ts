@@ -3,8 +3,9 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { DEMO_COOKIE } from "@/lib/session";
+import { DEMO_COOKIE, CURRENCY_COOKIE } from "@/lib/session";
 import { getCurrentUser, isVenueOwner } from "@/lib/session";
+import { isDisplayCurrency, type DisplayCurrency } from "@/lib/currency";
 import {
   joinGame,
   leaveGame,
@@ -1644,6 +1645,25 @@ export async function saveVenueBankAccountAction(_prev: ActionState, formData: F
   return { ok: true, message: "Bank account saved." };
 }
 
+export async function setFxRateAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const admin = await requireAdmin();
+  if (!admin) return { ok: false, error: "Not authorized." };
+
+  const currency = String(formData.get("currency") ?? "");
+  const rate = Number(formData.get("rate"));
+  if ((currency !== "USD" && currency !== "GBP") || !Number.isFinite(rate) || rate <= 0) {
+    return { ok: false, error: "Enter a valid rate." };
+  }
+
+  const sb = await createClient();
+  const { error } = await sb.rpc("set_fx_rate", { p_currency: currency, p_rate: rate });
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/admin/finance");
+  revalidatePath("/", "layout");
+  return { ok: true, message: `${currency} rate updated.` };
+}
+
 const adminVenuePayoutSchema = z.object({
   requestId: z.string().uuid(),
   decision: z.enum(["paid", "rejected"]),
@@ -2394,6 +2414,23 @@ export async function demoSignIn(profileId: string) {
     maxAge: 60 * 60 * 24 * 30,
   });
   revalidatePath("/", "layout");
+}
+
+/**
+ * Display-only — prices still charge in NGN everywhere. Not httpOnly: the
+ * client CurrencyProvider sets this from a click, and nothing server-side
+ * ever needs to distrust it (worst case a tampered value just falls back
+ * to NGN display, same as a missing cookie).
+ */
+export async function setDisplayCurrencyAction(currency: DisplayCurrency) {
+  if (!isDisplayCurrency(currency)) return;
+  const jar = await cookies();
+  jar.set(CURRENCY_COOKIE, currency, {
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
+  });
 }
 
 /* ------------------------------------------------------------------ venue -- */
