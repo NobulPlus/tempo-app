@@ -166,6 +166,15 @@ export function HostForm({
   const reimbursementTarget = slot ? Math.max(0, slot.priceKobo - minimumCollection) : 0;
   const canUseCredit = Boolean(slot && walletBalanceKobo >= hostTotalKobo);
 
+  const offPlatformMissing = [
+    venueName.trim().length < 2 && "a venue name",
+    !venueArea && "an area",
+    venueAddress.trim().length < 5 && "an address or landmark",
+    !offDate && "a date",
+    !offStartTime && "a start time",
+    !offPlatformAgree && "the acknowledgement checkbox below",
+  ].filter((x): x is string => Boolean(x));
+
   return (
     <form action={action} className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(330px,.75fr)]">
       <div className="min-w-0 space-y-6">
@@ -806,13 +815,19 @@ export function HostForm({
               )}
             </fieldset>}
 
+            {mode === "off_platform" && offPlatformMissing.length > 0 && (
+              <p className="mt-5 text-[12.5px] text-orange">
+                Still need: {offPlatformMissing.join(", ")}.
+              </p>
+            )}
+
             <button
               type="submit"
               disabled={
                 pending ||
                 (mode === "new" ? !slotId : mode === "existing" ? !bookingId : !offPlatformReady)
               }
-              className="btn-t btn-green-t mt-5 w-full"
+              className={`btn-t btn-green-t w-full ${mode === "off_platform" && offPlatformMissing.length > 0 ? "mt-2.5" : "mt-5"}`}
             >
               {pending
                 ? "Opening checkout..."
