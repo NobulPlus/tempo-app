@@ -9,6 +9,7 @@ import {
   payGameBalanceAction,
   cancelGameAction,
   createGameSlotTransferOfferAction,
+  setDisplayCurrencyAction,
   type ActionState,
 } from "@/app/actions";
 import { formatNaira, formatDayShort, formatTime, GAME_JOIN_MARKUP_KOBO } from "@/lib/format";
@@ -16,6 +17,7 @@ import { CheckIcon, CloseIcon, ClockIcon } from "@/components/icons";
 import { ToastContext } from "@/components/toast/toast-provider";
 import { useActionToast } from "@/components/toast/use-action-toast";
 import { useCurrency } from "@/components/currency-provider";
+import { formatMoney as formatMoneyIn, DISPLAY_CURRENCIES, type DisplayCurrency } from "@/lib/currency";
 
 const initial: ActionState = {};
 
@@ -62,10 +64,17 @@ export function JoinButton({
 }) {
   const router = useRouter();
   const toast = useContext(ToastContext);
-  const { currency, formatMoney } = useCurrency();
+  const { currency, formatMoney, rates, setCurrency } = useCurrency();
   const [pending, start] = useTransition();
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [selectedProvider, setProvider] = useState<"korapay" | "flutterwave" | "wallet">("korapay");
+  // Flutterwave is the only provider that can charge non-NGN, so it's the
+  // only path worth interrupting with a currency choice before checkout —
+  // KoraPay/wallet are always NGN and go straight through.
+  const [currencyPrompt, setCurrencyPrompt] = useState<
+    null | { kind: "join"; amountKobo: number } | { kind: "balance"; amountKobo: number }
+  >(null);
+  const [pickedCurrency, setPickedCurrency] = useState<DisplayCurrency>(currency);
   // KoraPay can't charge non-NGN — if the player picked it, then switched
   // currency away from NGN (or Flutterwave stopped being an option), fall
   // back instead of submitting an unpayable choice.
@@ -117,6 +126,22 @@ export function JoinButton({
       if (res.error) toast?.push("error", res.error);
       else if (res.message) toast?.push("success", res.message);
       router.refresh();
+    });
+  };
+
+  const confirmCurrencyAndPay = () => {
+    if (!currencyPrompt) return;
+    const { kind } = currencyPrompt;
+    const chosen = pickedCurrency;
+    setCurrencyPrompt(null);
+    run(async () => {
+      if (chosen !== currency) {
+        await setDisplayCurrencyAction(chosen);
+        setCurrency(chosen);
+      }
+      return kind === "join"
+        ? joinGameAction(gameId, slug, priceKobo, "flutterwave")
+        : payGameBalanceAction(gameId, slug, "flutterwave");
     });
   };
 
@@ -190,7 +215,14 @@ export function JoinButton({
             </p>
           </div>
           <button
-            onClick={() => run(() => payGameBalanceAction(gameId, slug, provider))}
+            onClick={() => {
+              if (provider === "flutterwave") {
+                setPickedCurrency(currency);
+                setCurrencyPrompt({ kind: "balance", amountKobo: checkoutDueKobo });
+              } else {
+                run(() => payGameBalanceAction(gameId, slug, provider));
+              }
+            }}
             disabled={pending}
             className="btn-t btn-green-t mt-2.5 w-full"
           >
@@ -251,7 +283,14 @@ export function JoinButton({
                   </p>
                 )}
                 <button
-                  onClick={() => run(() => joinGameAction(gameId, slug, priceKobo, provider))}
+                  onClick={() => {
+                    if (provider === "flutterwave" && spotsLeft > 0) {
+                      setPickedCurrency(currency);
+                      setCurrencyPrompt({ kind: "join", amountKobo: checkoutPriceKobo });
+                    } else {
+                      run(() => joinGameAction(gameId, slug, priceKobo, provider));
+                    }
+                  }}
                   disabled={pending}
                   className={`btn-t w-full ${spotsLeft === 0 ? "btn-ghost-t" : "btn-green-t"}`}
                 >
@@ -276,6 +315,60 @@ export function JoinButton({
             );
           })()}
         </>
+      )}
+
+      {currencyPrompt && (
+        <div
+          className="fixed inset-0 z-[2100] grid place-items-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Choose payment currency"
+        >
+          <div className="absolute inset-0 bg-[rgba(5,10,20,0.6)]" onClick={() => setCurrencyPrompt(null)} />
+          <div className="card-t relative w-full max-w-[360px] p-5">
+            <h3 className="text-[16px] font-bold">Pay in which currency?</h3>
+            <p className="mt-1 text-[13px] text-ink-soft">
+              You&apos;ll be charged this on Flutterwave&apos;s checkout page.
+            </p>
+            <div className="mt-4 grid grid-cols-3 gap-2">
+              {DISPLAY_CURRENCIES.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setPickedCurrency(c)}
+                  className={`rounded-xl border p-3 text-center transition ${
+                    pickedCurrency === c
+                      ? "border-green/45 bg-green/12 text-green"
+                      : "border-white/10 bg-white/4 text-ink-soft hover:text-ink"
+                  }`}
+                >
+                  <div className="text-[11px] font-semibold uppercase tracking-wide">{c}</div>
+                  <div className="mt-1 text-[14px] font-bold">
+                    {formatMoneyIn(currencyPrompt.amountKobo, c, rates)}
+                  </div>
+                </button>
+              ))}
+            </div>
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setCurrencyPrompt(null)}
+                disabled={pending}
+                className="btn-t btn-ghost-t flex-1"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmCurrencyAndPay}
+                disabled={pending}
+                className="btn-t btn-green-t flex-1"
+              >
+                {pending ? "Opening checkout…" : `Pay ${formatMoneyIn(currencyPrompt.amountKobo, pickedCurrency, rates)}`}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
