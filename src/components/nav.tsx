@@ -11,20 +11,14 @@ import {
   UserIcon,
   MenuIcon,
   CloseIcon,
-  LogOutIcon,
-  ShieldIcon,
   WalletIcon,
-  BuildingIcon,
   ChatIcon,
   StarIcon,
   GroupIcon,
-  HelpIcon,
 } from "./icons";
-import { ThemeToggle } from "./theme-toggle";
-import { CurrencySwitcher } from "./currency-switcher";
 import { NotificationBell } from "./notification-bell";
-import { OnboardingTour, replayOnboardingTour } from "./onboarding-tour";
-import { signOut } from "@/app/actions";
+import { AccountMenu } from "./account-menu";
+import { OnboardingTour } from "./onboarding-tour";
 import { useCurrency } from "./currency-provider";
 import type { PlayerProfile } from "@/lib/types";
 import type { UserNotification } from "@/lib/types";
@@ -42,15 +36,6 @@ const LINKS = [
   { href: "/rewards", label: "Rewards", Icon: StarIcon },
   { href: "/squads", label: "Squads", Icon: GroupIcon },
 ];
-
-function isMembershipActive(user: PlayerProfile | null): boolean {
-  if (!user) return false;
-  const now = new Date();
-  return Boolean(
-    (user.playerMembershipExpiresAt && new Date(user.playerMembershipExpiresAt) > now) ||
-      (user.hostMembershipExpiresAt && new Date(user.hostMembershipExpiresAt) > now),
-  );
-}
 
 export function Nav({
   user,
@@ -128,21 +113,7 @@ export function Nav({
             </Link>
           </nav>
 
-          <div className="ml-auto flex items-center gap-3">
-            <CurrencySwitcher />
-            <ThemeToggle />
-
-            {user && (
-              <button
-                onClick={replayOnboardingTour}
-                className="hidden h-9 w-9 place-items-center rounded-full text-ink-soft transition hover:bg-glass hover:text-ink md:grid"
-                aria-label="How Tempo works"
-                title="How Tempo works"
-              >
-                <HelpIcon size={17} />
-              </button>
-            )}
-
+          <div className="ml-auto flex items-center gap-2.5">
             {user ? (
               <>
                 <Link
@@ -152,18 +123,6 @@ export function Nav({
                 >
                   <WalletIcon size={14} className="text-green" />
                   {formatMoney(walletBalanceKobo, { compact: true })}
-                </Link>
-                <Link
-                  href="/membership"
-                  className={`relative grid h-9 w-9 place-items-center rounded-full transition ${
-                    isMembershipActive(user)
-                      ? "text-gold hover:bg-gold/10"
-                      : "text-ink-soft hover:bg-glass hover:text-ink"
-                  }`}
-                  aria-label={isMembershipActive(user) ? "Membership — active" : "Membership — go Pro"}
-                  title={isMembershipActive(user) ? "Membership — active" : "Membership"}
-                >
-                  <StarIcon size={18} />
                 </Link>
                 <span className="hidden sm:block">
                   <NotificationBell isDemo={isDemo} notifications={notifications} />
@@ -179,49 +138,7 @@ export function Nav({
                     <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-orange" />
                   )}
                 </Link>
-                {user.role === "venue_owner" && (
-                  <Link
-                    href="/venue"
-                    className="grid h-9 w-9 place-items-center rounded-full text-ink-soft transition hover:bg-glass hover:text-ink"
-                    aria-label="Venue dashboard"
-                    title="Venue dashboard"
-                  >
-                    <BuildingIcon size={17} />
-                  </Link>
-                )}
-                {user.role === "admin" && (
-                  <Link
-                    href="/admin"
-                    className="grid h-9 w-9 place-items-center rounded-full text-ink-soft transition hover:bg-glass hover:text-ink"
-                    aria-label="Admin"
-                    title="Admin"
-                  >
-                    <ShieldIcon size={17} />
-                  </Link>
-                )}
-                <Link
-                  href="/account"
-                  data-tour="account-link"
-                  className="grid h-9 w-9 place-items-center overflow-hidden rounded-full border-[1.5px] border-green bg-green/8 text-[13px] font-bold"
-                  aria-label={`Manage your profile, ${user.fullName}`}
-                  title="Manage profile"
-                >
-                  {user.avatarUrl ? (
-                    <img src={user.avatarUrl} alt="" className="h-full w-full object-cover" />
-                  ) : (
-                    user.initials
-                  )}
-                </Link>
-                <form action={signOut}>
-                  <button
-                    type="submit"
-                    className="grid h-9 w-9 place-items-center rounded-full text-ink-soft transition hover:bg-glass hover:text-ink"
-                    aria-label="Log out"
-                    title="Log out"
-                  >
-                    <LogOutIcon size={17} />
-                  </button>
-                </form>
+                <AccountMenu user={user} />
               </>
             ) : (
               <Link href="/signup" className="btn-t btn-green-t hidden !px-6 !py-2.5 !text-sm sm:inline-flex">
@@ -286,73 +203,7 @@ export function Nav({
                   </span>
                   <span className="text-green">{formatMoney(walletBalanceKobo, { compact: true })}</span>
                 </Link>
-                <Link
-                  href="/membership"
-                  onClick={() => setOpen(false)}
-                  className="flex items-center justify-between rounded-xl px-4 py-3.5 text-[15px] text-ink-soft transition hover:bg-glass"
-                >
-                  <span className="flex items-center gap-2">
-                    <StarIcon size={18} className="text-green" />
-                    Membership
-                  </span>
-                  {isMembershipActive(user) && <span className="text-green">Active</span>}
-                </Link>
-                <Link
-                  href="/account"
-                  data-tour="account-link"
-                  onClick={() => setOpen(false)}
-                  className="flex items-center justify-between rounded-xl px-4 py-3.5 text-[15px] text-ink-soft transition hover:bg-glass"
-                >
-                  <span className="flex items-center gap-3">
-                    <UserIcon size={19} />
-                    Manage profile
-                  </span>
-                  <span className="text-[12px] text-ink-muted">@{user.handle}</span>
-                </Link>
-                <Link
-                  href="/messages"
-                  onClick={() => setOpen(false)}
-                  className="flex items-center justify-between rounded-xl px-4 py-3.5 text-[15px] text-ink-soft transition hover:bg-glass"
-                >
-                  <span className="flex items-center gap-3">
-                    <ChatIcon size={19} />
-                    Messages
-                  </span>
-                  {unreadDmCount > 0 && <span className="h-2 w-2 rounded-full bg-orange" />}
-                </Link>
-                {user.role === "venue_owner" && (
-                  <Link
-                    href="/venue"
-                    onClick={() => setOpen(false)}
-                    className="flex items-center gap-3 rounded-xl px-4 py-3.5 text-[15px] text-ink-soft transition hover:bg-glass"
-                  >
-                    <BuildingIcon size={19} />
-                    Venue dashboard
-                  </Link>
-                )}
-                {user.role === "admin" && (
-                  <Link
-                    href="/admin"
-                    onClick={() => setOpen(false)}
-                    className="flex items-center gap-3 rounded-xl px-4 py-3.5 text-[15px] text-ink-soft transition hover:bg-glass"
-                  >
-                    <ShieldIcon size={19} />
-                    Admin
-                  </Link>
-                )}
               </div>
-            )}
-            {user && (
-              <button
-                onClick={() => {
-                  setOpen(false);
-                  replayOnboardingTour();
-                }}
-                className="mt-1 flex w-full items-center gap-3 rounded-xl px-4 py-3.5 text-[15px] text-ink-soft transition hover:bg-glass"
-              >
-                <HelpIcon size={19} />
-                How Tempo works
-              </button>
             )}
 
             <div className="mt-3 grid gap-2">
@@ -364,14 +215,7 @@ export function Nav({
               >
                 Host a game
               </Link>
-              {user ? (
-                <form action={signOut}>
-                  <button type="submit" className="btn-t btn-ghost-t w-full !py-3.5 !text-sm">
-                    <LogOutIcon size={16} />
-                    Log out
-                  </button>
-                </form>
-              ) : (
+              {!user && (
                 <Link href="/signup" onClick={() => setOpen(false)} className="btn-t btn-green-t w-full !py-3.5 !text-sm">
                   Create account
                 </Link>
