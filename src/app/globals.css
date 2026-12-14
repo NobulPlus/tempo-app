@@ -122,6 +122,10 @@
 
 html {
   scroll-behavior: smooth;
+  /* Without this, browsers render native form controls (select dropdown
+     panels, scrollbars, date pickers) in light mode regardless of the
+     app's own dark palette — this tells them to match. */
+  color-scheme: dark;
 }
 
 body {
