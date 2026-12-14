@@ -37,6 +37,7 @@ export function JoinButton({
   hasEnded,
   walletBalanceKobo,
   canHostCancel,
+  flutterwaveEnabled,
 }: {
   gameId: string;
   slug: string;
@@ -56,6 +57,7 @@ export function JoinButton({
   hasEnded: boolean;
   walletBalanceKobo: number;
   canHostCancel: boolean;
+  flutterwaveEnabled: boolean;
 }) {
   const router = useRouter();
   const toast = useContext(ToastContext);
@@ -188,6 +190,7 @@ export function JoinButton({
             onChange={setProvider}
             canUseCredit={canUseCredit}
             walletBalanceKobo={walletBalanceKobo}
+            flutterwaveEnabled={flutterwaveEnabled}
           />
           <button
             onClick={() => run(() => leaveGameAction(gameId, slug))}
@@ -255,6 +258,7 @@ export function JoinButton({
                     onChange={setProvider}
                     canUseCredit={canUseCredit}
                     walletBalanceKobo={walletBalanceKobo}
+                    flutterwaveEnabled={flutterwaveEnabled}
                   />
                 )}
               </>
@@ -271,11 +275,13 @@ function PaymentChannelPicker({
   onChange,
   canUseCredit,
   walletBalanceKobo,
+  flutterwaveEnabled,
 }: {
   value: "korapay" | "flutterwave" | "wallet";
   onChange: (value: "korapay" | "flutterwave" | "wallet") => void;
   canUseCredit: boolean;
   walletBalanceKobo: number;
+  flutterwaveEnabled: boolean;
 }) {
   const options: Array<{
     value: "korapay" | "flutterwave" | "wallet";
@@ -285,6 +291,9 @@ function PaymentChannelPicker({
   }> = [
     { value: "korapay", label: "KoraPay", logo: "/payments/korapay.png" },
   ];
+  if (flutterwaveEnabled) {
+    options.push({ value: "flutterwave", label: "Flutterwave", logo: "/payments/flutterwave.png" });
+  }
   if (canUseCredit) {
     options.push({
       value: "wallet",

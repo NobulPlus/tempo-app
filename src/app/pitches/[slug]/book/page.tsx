@@ -4,6 +4,7 @@ import Link from "next/link";
 import { getSlot, computeBookingTotal, getWalletBalance, isOnBookingWaitlist } from "@/lib/data/repo";
 import { getCurrentUser } from "@/lib/session";
 import { formatNaira, formatRelativeDay, formatTime } from "@/lib/format";
+import { isFlutterwaveConfigured } from "@/lib/payments/flutterwave";
 import { CheckoutForm } from "@/components/booking/checkout-form";
 import { WaitlistButton } from "@/components/booking/waitlist-button";
 import { PinIcon, ClockIcon, ShieldIcon } from "@/components/icons";
@@ -85,7 +86,12 @@ export default async function BookPage({
         )}
 
         <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_.85fr]">
-          <CheckoutForm slotId={slot.id} totalKobo={totalKobo} walletBalanceKobo={walletBalanceKobo} />
+          <CheckoutForm
+            slotId={slot.id}
+            totalKobo={totalKobo}
+            walletBalanceKobo={walletBalanceKobo}
+            flutterwaveEnabled={isFlutterwaveConfigured()}
+          />
 
           <aside className="card-t h-fit p-6">
             <h2 className="text-[17px] font-bold">{pitch.venue.name}</h2>
