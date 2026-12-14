@@ -783,11 +783,6 @@ export function HostForm({
                 <div className="mt-0.5 text-[11.5px] text-ink-muted">
                   {formatMoney(slot.priceKobo)} pitch hire + 5% service fee
                 </div>
-                {currency !== "NGN" && (
-                  <div className="mt-1.5 text-[11px] text-ink-muted">
-                    Charged as {formatNaira(hostTotalKobo)} — your bank converts this to your card&apos;s currency.
-                  </div>
-                )}
               </div>
             )}
 
@@ -828,9 +823,16 @@ export function HostForm({
             {mode === "new" && <fieldset className="mt-5">
               <legend className="mb-2 text-[13px] font-semibold text-ink-soft">Payment channel</legend>
               <div className="grid grid-cols-2 gap-2">
-                <PaymentOption value="korapay" label="KoraPay" logo="/payments/korapay.png" defaultChecked />
+                {currency === "NGN" && (
+                  <PaymentOption value="korapay" label="KoraPay" logo="/payments/korapay.png" defaultChecked />
+                )}
                 {flutterwaveEnabled && (
-                  <PaymentOption value="flutterwave" label="Flutterwave" logo="/payments/flutterwave.png" />
+                  <PaymentOption
+                    value="flutterwave"
+                    label="Flutterwave"
+                    logo="/payments/flutterwave.png"
+                    defaultChecked={currency !== "NGN"}
+                  />
                 )}
                 {canUseCredit && (
                   <PaymentOption
@@ -840,6 +842,11 @@ export function HostForm({
                   />
                 )}
               </div>
+              {currency !== "NGN" && !flutterwaveEnabled && (
+                <p className="mt-2 text-[11.5px] text-orange">
+                  Flutterwave isn&apos;t set up in this environment — switch to NGN to pay.
+                </p>
+              )}
               {slot && walletBalanceKobo > 0 && !canUseCredit && (
                 <p className="mt-2 text-[11.5px] text-ink-muted">
                   Tempo credit available: {formatMoney(walletBalanceKobo)}. This can only be used when it covers the full amount.

@@ -3,7 +3,6 @@
 import { useActionState } from "react";
 import Image from "next/image";
 import { createBookingAction, type ActionState } from "@/app/actions";
-import { formatNaira } from "@/lib/format";
 import { ShieldIcon } from "@/components/icons";
 import { useActionToast } from "@/components/toast/use-action-toast";
 import { useCurrency } from "@/components/currency-provider";
@@ -39,9 +38,6 @@ export function CheckoutForm({
         <div className="min-w-0 flex-1">
           <div className="text-[12px] text-ink-muted">Amount due now</div>
           <div className="text-[16px] font-bold">{formatMoney(totalKobo)}</div>
-          {currency !== "NGN" && (
-            <div className="mt-0.5 text-[11px] text-ink-muted">Charged as {formatNaira(totalKobo)}</div>
-          )}
         </div>
       </div>
 
@@ -55,9 +51,16 @@ export function CheckoutForm({
       <fieldset className="mt-5">
         <legend className="mb-2 text-[13px] font-semibold text-ink-soft">Payment channel</legend>
         <div className="grid grid-cols-2 gap-2">
-          <PaymentOption value="korapay" label="KoraPay" logo="/payments/korapay.png" defaultChecked />
+          {currency === "NGN" && (
+            <PaymentOption value="korapay" label="KoraPay" logo="/payments/korapay.png" defaultChecked />
+          )}
           {flutterwaveEnabled && (
-            <PaymentOption value="flutterwave" label="Flutterwave" logo="/payments/flutterwave.png" />
+            <PaymentOption
+              value="flutterwave"
+              label="Flutterwave"
+              logo="/payments/flutterwave.png"
+              defaultChecked={currency !== "NGN"}
+            />
           )}
           {canUseCredit && (
             <PaymentOption
@@ -67,6 +70,11 @@ export function CheckoutForm({
             />
           )}
         </div>
+        {currency !== "NGN" && !flutterwaveEnabled && (
+          <p className="mt-2 text-[11.5px] text-orange">
+            Flutterwave isn&apos;t set up in this environment — switch to NGN to pay.
+          </p>
+        )}
       </fieldset>
 
       <label className="mt-5 flex items-start gap-3 text-[13.5px] leading-relaxed text-ink-soft">

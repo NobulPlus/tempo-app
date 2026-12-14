@@ -9,7 +9,10 @@ export type ActionPaymentKind = "booking" | "host_game" | "join_game" | "game_ba
 
 interface CompleteActionPaymentInput {
   reference: string;
+  // Amount in the charge currency's minor units — see the matching comment
+  // on initializeFlutterwavePayment's amountKobo param.
   amountKobo: number;
+  currency: string;
   providerRef: string;
   raw: unknown;
 }
@@ -45,13 +48,16 @@ export async function completeVerifiedActionPayment(
     return { ok: true, kind: expected.kind, redirectPath: redirectPathFor(expected) };
   }
 
-  if (expected.amountKobo !== input.amountKobo) {
+  if (expected.chargeCurrency !== input.currency || expected.chargeAmountMinor !== input.amountKobo) {
     return { ok: false, error: "Payment amount mismatch. Nothing was applied." };
   }
 
   const { data, error } = await admin.rpc("complete_action_payment", {
     p_reference: input.reference,
-    p_amount_kobo: input.amountKobo,
+    // Always the NGN kobo figure, even when the player was actually
+    // charged in USD/GBP — complete_action_payment() credits games,
+    // bookings and the wallet in NGN only.
+    p_amount_kobo: expected.amountKobo,
     p_provider_ref: input.providerRef,
     p_raw: input.raw as object,
   });
@@ -69,7 +75,7 @@ export async function completeVerifiedActionPayment(
   await sendActionPaymentReceipt({
     admin,
     userId: expected.userId,
-    amountKobo: input.amountKobo,
+    amountKobo: expected.amountKobo,
     reference: input.reference,
     kind: row.kind as ActionPaymentKind,
     redirectPath: redirectPathFor(row),
@@ -145,6 +151,8 @@ async function getExpectedIntent(
   | {
       ok: true;
       amountKobo: number;
+      chargeCurrency: string;
+      chargeAmountMinor: number;
       completed: boolean;
       kind: ActionPaymentKind;
       payload: Record<string, unknown>;
@@ -154,7 +162,7 @@ async function getExpectedIntent(
 > {
   const { data, error } = await admin
     .from("action_payment_intents")
-    .select("amount_kobo, status, kind, payload, user_id")
+    .select("amount_kobo, charge_currency, charge_amount_minor, status, kind, payload, user_id")
     .eq("reference", reference)
     .maybeSingle();
 
@@ -164,6 +172,8 @@ async function getExpectedIntent(
   return {
     ok: true,
     amountKobo: Number(data.amount_kobo),
+    chargeCurrency: data.charge_currency,
+    chargeAmountMinor: Number(data.charge_amount_minor),
     completed: data.status === "completed",
     kind: data.kind as ActionPaymentKind,
     payload: (data.payload ?? {}) as Record<string, unknown>,

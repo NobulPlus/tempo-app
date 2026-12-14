@@ -75,6 +75,7 @@ export async function GET(request: Request) {
         : await completeVerifiedActionPayment({
             reference,
             amountKobo: verified.amountKobo,
+            currency: verified.currency,
             providerRef: verified.providerRef,
             raw: verified.raw,
           });
@@ -104,13 +105,21 @@ export async function GET(request: Request) {
       const found = await findFlutterwaveTransactionByReference(row.reference, row.created_at);
       if (!found.ok) { pending++; continue; }
       const verified = await verifyFlutterwaveTransaction(found.transactionId);
-      if (!verified.ok || verified.status !== "successful" || verified.currency !== "NGN" || verified.txRef !== row.reference) {
+      if (!verified.ok || verified.status !== "successful" || verified.txRef !== row.reference) {
+        pending++;
+        continue;
+      }
+      // Wallet top-ups never charge outside NGN — only an action-payment
+      // reference (booking/host_game/join_game/game_balance) can
+      // legitimately be a USD/GBP Flutterwave charge.
+      const isActionPayment = !row.reference.startsWith("TOPUP-");
+      if (!isActionPayment && verified.currency !== "NGN") {
         pending++;
         continue;
       }
       const result = row.reference.startsWith("TOPUP-")
         ? await completeVerifiedWalletTopup({ reference: row.reference, amountKobo: verified.amountKobo, providerRef: found.transactionId, raw: verified.raw })
-        : await completeVerifiedActionPayment({ reference: row.reference, amountKobo: verified.amountKobo, providerRef: found.transactionId, raw: verified.raw });
+        : await completeVerifiedActionPayment({ reference: row.reference, amountKobo: verified.amountKobo, currency: verified.currency, providerRef: found.transactionId, raw: verified.raw });
       if (result.ok) completed++; else failed++;
     } catch (error) {
       failed++;

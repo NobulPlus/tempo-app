@@ -38,8 +38,15 @@ export async function POST(request: Request) {
   if (!verified.ok) {
     return NextResponse.json({ error: verified.error }, { status: 502 });
   }
-  if (verified.status !== "successful" || verified.currency !== "NGN" || verified.txRef !== txRef) {
+  if (verified.status !== "successful" || verified.txRef !== txRef) {
     // Not an error — just nothing to credit (failed/pending payment webhook).
+    return NextResponse.json({ ok: true, skipped: true });
+  }
+  // Wallet top-ups and membership never charge outside NGN — only the
+  // action-payment branch below (booking/host_game/join_game/game_balance)
+  // can legitimately be a USD/GBP Flutterwave charge.
+  const isActionPayment = !verified.txRef.startsWith("TOPUP-") && !verified.txRef.startsWith("MBR-");
+  if (!isActionPayment && verified.currency !== "NGN") {
     return NextResponse.json({ ok: true, skipped: true });
   }
 
@@ -61,6 +68,7 @@ export async function POST(request: Request) {
       : await completeVerifiedActionPayment({
           reference: verified.txRef,
           amountKobo: verified.amountKobo,
+          currency: verified.currency,
           providerRef: String(transactionId),
           raw: verified.raw,
         });

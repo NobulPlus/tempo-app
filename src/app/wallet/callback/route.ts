@@ -47,7 +47,13 @@ export async function GET(request: NextRequest) {
   if (!verified.ok) {
     return errorRedirect(request, `Couldn't verify that payment — ${verified.error}`);
   }
-  if (verified.status !== "successful" || verified.currency !== "NGN" || verified.txRef !== txRef) {
+  if (verified.status !== "successful" || verified.txRef !== txRef) {
+    return errorRedirect(request, "That payment wasn't successful, so nothing was added to your wallet.");
+  }
+  // Wallet top-ups and membership never charge outside NGN — only the
+  // action-payment branch below can legitimately be a USD/GBP charge.
+  const isActionPayment = !verified.txRef.startsWith("TOPUP-") && !verified.txRef.startsWith("MBR-");
+  if (!isActionPayment && verified.currency !== "NGN") {
     return errorRedirect(request, "That payment wasn't successful, so nothing was added to your wallet.");
   }
 
@@ -68,6 +74,7 @@ export async function GET(request: NextRequest) {
       : await completeVerifiedActionPayment({
           reference: verified.txRef,
           amountKobo: verified.amountKobo,
+          currency: verified.currency,
           providerRef: transactionId,
           raw: verified.raw,
         });
@@ -113,6 +120,7 @@ async function handleKorapayCallback(request: NextRequest) {
       : await completeVerifiedActionPayment({
           reference: tempoPaymentReference,
           amountKobo: verified.amountKobo,
+          currency: verified.currency,
           providerRef: verified.providerRef,
           raw: verified.raw,
         });

@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { DEMO_COOKIE, CURRENCY_COOKIE } from "@/lib/session";
-import { getCurrentUser, isVenueOwner } from "@/lib/session";
+import { getCurrentUser, isVenueOwner, getDisplayCurrency } from "@/lib/session";
 import { isDisplayCurrency, type DisplayCurrency } from "@/lib/currency";
 import {
   joinGame,
@@ -77,6 +77,7 @@ import {
   saveSquadRecurringTemplate,
   toggleSquadRecurringTemplateEnabled,
   getSquadBySlug,
+  getFxRates,
 } from "@/lib/data/repo";
 import type { UserRole, PitchSize, PitchSurface, MessageReportSource, PlayerProfile } from "@/lib/types";
 import { normalisePhone, formatNaira, generateReference, formatDayShort, formatTime, GAME_JOIN_MARKUP_KOBO } from "@/lib/format";
@@ -1096,6 +1097,20 @@ async function startExactPayment(input: {
     return { ok: false, error: "Flutterwave is not configured yet." };
   }
 
+  // KoraPay only ever settles NGN — Flutterwave is the only provider that
+  // can actually charge a player in their selected display currency.
+  const currency = await getDisplayCurrency();
+  if (input.provider === "korapay" && currency !== "NGN") {
+    return { ok: false, error: "KoraPay can't charge in USD/GBP — choose Flutterwave, or switch back to NGN." };
+  }
+  let chargeCurrency: "NGN" | "USD" | "GBP" = "NGN";
+  let chargeAmountMinor = input.amountKobo;
+  if (currency !== "NGN") {
+    const rates = await getFxRates();
+    chargeCurrency = currency;
+    chargeAmountMinor = Math.round(input.amountKobo / rates[currency]);
+  }
+
   const sb = await createClient();
   const {
     data: { user: authUser },
@@ -1104,6 +1119,7 @@ async function startExactPayment(input: {
 
   const reference = `${input.referencePrefix}-${generateReference().replace("TMP-", "")}`;
   let checkoutReference = reference;
+  const admin = createAdminClient();
 
   if (input.slotId && (input.kind === "booking" || input.kind === "host_game")) {
     const { data, error } = await sb.rpc("start_external_slot_payment", {
@@ -1116,8 +1132,11 @@ async function startExactPayment(input: {
     });
     if (error) return { ok: false, error: friendlyPaymentSetupError(error.message) };
     checkoutReference = (data as { reference: string }).reference;
+    await admin
+      .from("action_payment_intents")
+      .update({ charge_currency: chargeCurrency, charge_amount_minor: chargeAmountMinor })
+      .eq("reference", checkoutReference);
   } else {
-    const admin = createAdminClient();
     if (input.gameId) {
       // A player who retries checkout (closed the banking app, tried again)
       // leaves their earlier attempt's intent stuck "pending" forever once
@@ -1139,6 +1158,8 @@ async function startExactPayment(input: {
       kind: input.kind,
       provider: input.provider,
       amount_kobo: input.amountKobo,
+      charge_currency: chargeCurrency,
+      charge_amount_minor: chargeAmountMinor,
       slot_id: input.slotId ?? null,
       game_id: input.gameId ?? null,
       participant_id: input.participantId ?? null,
@@ -1164,7 +1185,8 @@ async function startExactPayment(input: {
         })
       : await initializeFlutterwavePayment({
           reference: checkoutReference,
-          amountKobo: input.amountKobo,
+          amountKobo: chargeAmountMinor,
+          currency: chargeCurrency,
           email: authUser.email,
           name: user.fullName,
           redirectUrl: callback,
@@ -1255,6 +1277,9 @@ export async function initiateWalletTopupAction(
       : await initializeFlutterwavePayment({
           reference,
           amountKobo,
+          // Wallet top-up is NGN-only — the player enters a naira amount
+          // directly, it's never display-converted.
+          currency: "NGN",
           email: authUser.email,
           name: user.fullName,
           redirectUrl: `${site}/wallet/callback${nextPath ? `?next=${encodeURIComponent(nextPath)}` : ""}`,
@@ -1358,6 +1383,8 @@ export async function purchaseMembershipAction(
       : await initializeFlutterwavePayment({
           reference,
           amountKobo,
+          // Membership pricing is a fixed NGN constant — not display-converted.
+          currency: "NGN",
           email: authUser.email,
           name: user.fullName,
           redirectUrl: `${site}/wallet/callback`,

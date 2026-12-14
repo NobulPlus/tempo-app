@@ -65,7 +65,16 @@ export function JoinButton({
   const { currency, formatMoney } = useCurrency();
   const [pending, start] = useTransition();
   const [confirmingCancel, setConfirmingCancel] = useState(false);
-  const [provider, setProvider] = useState<"korapay" | "flutterwave" | "wallet">("korapay");
+  const [selectedProvider, setProvider] = useState<"korapay" | "flutterwave" | "wallet">("korapay");
+  // KoraPay can't charge non-NGN — if the player picked it, then switched
+  // currency away from NGN (or Flutterwave stopped being an option), fall
+  // back instead of submitting an unpayable choice.
+  const provider =
+    currency !== "NGN" && selectedProvider === "korapay"
+      ? flutterwaveEnabled
+        ? "flutterwave"
+        : "wallet"
+      : selectedProvider;
   const [cancelState, cancelAction, cancelPending] = useActionState(cancelGameAction, initial);
   useActionToast(cancelState);
 
@@ -187,11 +196,6 @@ export function JoinButton({
           >
             {pending ? "Opening checkout..." : `Complete payment — ${formatMoney(checkoutDueKobo)}`}
           </button>
-          {currency !== "NGN" && (
-            <p className="mt-1.5 text-center text-[11px] text-ink-muted">
-              Charged as {formatNaira(checkoutDueKobo)} — your bank converts this to your card&apos;s currency.
-            </p>
-          )}
           <PaymentChannelPicker
             value={provider}
             onChange={setProvider}
@@ -259,11 +263,6 @@ export function JoinButton({
                         ? "Join game — free"
                         : `Join game — ${formatMoney(checkoutPriceKobo)}`}
                 </button>
-                {currency !== "NGN" && priceKobo > 0 && spotsLeft > 0 && (
-                  <p className="mt-1.5 text-center text-[11px] text-ink-muted">
-                    Charged as {formatNaira(checkoutPriceKobo)} — your bank converts this to your card&apos;s currency.
-                  </p>
-                )}
                 {spotsLeft > 0 && (
                   <PaymentChannelPicker
                     value={provider}
@@ -295,15 +294,16 @@ function PaymentChannelPicker({
   walletBalanceKobo: number;
   flutterwaveEnabled: boolean;
 }) {
-  const { formatMoney } = useCurrency();
+  const { currency, formatMoney } = useCurrency();
   const options: Array<{
     value: "korapay" | "flutterwave" | "wallet";
     label: string;
     logo?: string;
     hint?: string;
-  }> = [
-    { value: "korapay", label: "KoraPay", logo: "/payments/korapay.png" },
-  ];
+  }> = [];
+  if (currency === "NGN") {
+    options.push({ value: "korapay", label: "KoraPay", logo: "/payments/korapay.png" });
+  }
   if (flutterwaveEnabled) {
     options.push({ value: "flutterwave", label: "Flutterwave", logo: "/payments/flutterwave.png" });
   }
@@ -317,6 +317,11 @@ function PaymentChannelPicker({
 
   return (
     <div className="mt-2">
+      {currency !== "NGN" && !flutterwaveEnabled && (
+        <p className="mb-2 text-[11.5px] text-orange">
+          Flutterwave isn&apos;t set up in this environment — switch to NGN to pay.
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-2">
       {options.map((provider) => (
         <button

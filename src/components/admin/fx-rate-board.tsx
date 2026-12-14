@@ -13,9 +13,12 @@ export function FxRateBoard({ rates }: { rates: FxRates }) {
       <div>
         <h2 className="text-[20px] font-bold">Display currency rates</h2>
         <p className="mt-1 text-[13.5px] text-ink-soft">
-          Set by hand, not a live feed — bake in your own safety margin. These
-          only control the converted price players see when they switch
-          currency; every real charge still happens in NGN.
+          Set by hand, not a live feed — bake in your own safety margin. Used
+          to convert prices for display, and to work out exactly what a
+          player&apos;s card is charged via Flutterwave in that currency.
+          KoraPay still only accepts NGN, so Flutterwave becomes the only
+          option once a player switches currency — keep that in mind if
+          Flutterwave is ever disabled.
         </p>
       </div>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">

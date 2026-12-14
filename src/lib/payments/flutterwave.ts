@@ -24,7 +24,12 @@ export function isFlutterwaveConfigured(): boolean {
 
 export async function initializeFlutterwavePayment(opts: {
   reference: string;
+  // Amount in the charge currency's minor units — naira kobo when
+  // currency is "NGN", but cents/pence when a player is charged in
+  // USD/GBP (src/app/actions.ts's startExactPayment converts before
+  // calling this). The name stuck from when this was NGN-only.
   amountKobo: number;
+  currency: "NGN" | "USD" | "GBP";
   email: string;
   name: string;
   redirectUrl: string;
@@ -43,9 +48,9 @@ export async function initializeFlutterwavePayment(opts: {
     },
     body: JSON.stringify({
       tx_ref: opts.reference,
-      // Flutterwave takes major currency units (naira), never kobo.
-      amount: amountInNaira(opts.amountKobo),
-      currency: "NGN",
+      // Flutterwave takes major currency units, never minor units.
+      amount: amountInMajorUnits(opts.amountKobo),
+      currency: opts.currency,
       redirect_url: opts.redirectUrl,
       customer: { email: opts.email, name: opts.name },
       meta: {
@@ -61,7 +66,8 @@ export async function initializeFlutterwavePayment(opts: {
       // Protect the amount, currency, customer email and Tempo reference from
       // alteration between payment-link creation and Flutterwave checkout.
       payload_hash: paymentPayloadHash({
-        amount: amountInNaira(opts.amountKobo),
+        amount: amountInMajorUnits(opts.amountKobo),
+        currency: opts.currency,
         email: opts.email,
         reference: opts.reference,
         secret,
@@ -76,14 +82,14 @@ export async function initializeFlutterwavePayment(opts: {
   return { ok: true, link: json.data.link as string };
 }
 
-function amountInNaira(amountKobo: number) {
-  return (amountKobo / 100).toFixed(2);
+function amountInMajorUnits(amountMinor: number) {
+  return (amountMinor / 100).toFixed(2);
 }
 
-function paymentPayloadHash(input: { amount: string; email: string; reference: string; secret: string }) {
+function paymentPayloadHash(input: { amount: string; currency: string; email: string; reference: string; secret: string }) {
   const secretHash = createHash("sha256").update(input.secret, "utf8").digest("hex");
   return createHash("sha256")
-    .update(`${input.amount}NGN${input.email}${input.reference}${secretHash}`, "utf8")
+    .update(`${input.amount}${input.currency}${input.email}${input.reference}${secretHash}`, "utf8")
     .digest("hex");
 }
 
