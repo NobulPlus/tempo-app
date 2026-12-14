@@ -1,10 +1,12 @@
 import "server-only";
+import { cache } from "react";
 import { store } from "./store";
 import { camelize } from "./case";
 import { isSupabaseConfigured, createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getMatchState } from "@/lib/match";
 import { distanceKm, generateReference, initialsOf, slugify } from "@/lib/format";
+import type { FxRates } from "@/lib/currency";
 import type {
   Venue,
   Pitch,
@@ -795,11 +797,24 @@ function mapGameRow(row: Record<string, unknown>): GameFull {
       : c.venueName
         ? { name: c.venueName, area: c.venueArea ?? "", address: c.venueAddress ?? "" }
         : null,
+    discountPercent: c.discountPercent ?? 0,
+    discountExpiresAt: c.discountExpiresAt ?? null,
+    effectivePricePerPlayerKobo: effectivePrice(c.pricePerPlayerKobo, c.discountPercent, c.discountExpiresAt),
+    fillBroadcastEnabled: c.fillBroadcastEnabled ?? true,
     // A payment hold occupies a real spot, same as a fully-paid one.
     filled:
       (c.preconfirmedPlayerCount ?? 0) +
       participants.filter((p) => p.status === "confirmed" || p.status === "pending_payment").length,
   };
+}
+
+/** Mirrors the SQL effective_price_per_player_kobo() function
+ * (0081_game_fill_discount.sql) so the server-rendered price always agrees
+ * with what the payment-completion guard will actually accept. */
+function effectivePrice(priceKobo: number, discountPercent?: number | null, discountExpiresAt?: string | null): number {
+  if (!discountExpiresAt || new Date(discountExpiresAt).getTime() <= Date.now()) return priceKobo;
+  const pct = discountPercent ?? 0;
+  return Math.round((priceKobo * (100 - pct)) / 100);
 }
 
 function hydrateGame(g: Omit<Game, "participants" | "filled">): GameFull {
@@ -819,6 +834,10 @@ function hydrateGame(g: Omit<Game, "participants" | "filled">): GameFull {
     pitch,
     host,
     participants,
+    discountPercent: g.discountPercent ?? 0,
+    discountExpiresAt: g.discountExpiresAt ?? null,
+    effectivePricePerPlayerKobo: effectivePrice(g.pricePerPlayerKobo, g.discountPercent, g.discountExpiresAt),
+    fillBroadcastEnabled: g.fillBroadcastEnabled ?? true,
     filled:
       (g.preconfirmedPlayerCount ?? 0) +
       participants.filter((p) => p.status === "confirmed" || p.status === "pending_payment").length,
@@ -2467,6 +2486,29 @@ export async function getProfileById(id: string): Promise<PlayerProfile | null> 
   }
   return store().profiles.find((p) => p.id === id) ?? null;
 }
+
+// Demo mode has no `fx_rates` table — these mirror 0090_fx_rates.sql's seed
+// values closely enough for the demo experience; they're not read anywhere
+// that actually charges money.
+const DEMO_FX_RATES: FxRates = { USD: 1600, GBP: 2000 };
+
+// Cached per request — GameCard/GameCardMini call this themselves (so no
+// prop-drilling through the ~8 pages that render them), and React dedupes
+// repeated calls within one render pass, so a page listing 20 games still
+// only queries fx_rates once.
+export const getFxRates = cache(async (): Promise<FxRates> => {
+  if (demoMode()) return DEMO_FX_RATES;
+  const sb = await createClient();
+  const { data } = await sb.from("fx_rates").select("currency, rate_to_ngn");
+  const rates = { ...DEMO_FX_RATES };
+  for (const row of data ?? []) {
+    const currency = row.currency as string;
+    if (currency === "USD" || currency === "GBP") {
+      rates[currency] = Number(row.rate_to_ngn);
+    }
+  }
+  return rates;
+});
 
 export async function listProfiles(): Promise<PlayerProfile[]> {
   if (!demoMode()) {

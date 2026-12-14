@@ -4,8 +4,21 @@ import { unstable_rethrow } from "next/navigation";
 import { isSupabaseConfigured, createClient } from "@/lib/supabase/server";
 import { getProfileById, mapProfileRow } from "@/lib/data/repo";
 import type { PlayerProfile, UserRole } from "@/lib/types";
+import { isDisplayCurrency, type DisplayCurrency } from "@/lib/currency";
 
 export const DEMO_COOKIE = "tempo_demo_user";
+export const CURRENCY_COOKIE = "tempo_currency";
+
+/**
+ * Cookie, not a profile column — this needs to work for signed-out
+ * visitors too, and be readable during SSR so pages render in the right
+ * currency on first load (a localStorage-only preference can't do that).
+ */
+export async function getDisplayCurrency(): Promise<DisplayCurrency> {
+  const jar = await cookies();
+  const value = jar.get(CURRENCY_COOKIE)?.value;
+  return isDisplayCurrency(value) ? value : "NGN";
+}
 
 /**
  * Who is signed in?

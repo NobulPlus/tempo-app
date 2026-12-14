@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { canManageGameAttendance, getGameBySlug, getGameChatMessages, getGameCheckInCode, getGameCheckInCodes, getWalletBalance, listGames, listProfiles, gameVenueSummary } from "@/lib/data/repo";
+import { canManageGameAttendance, getGameBySlug, getGameChatMessages, getGameCheckInCode, getGameCheckInCodes, getWalletBalance, listGames, listProfiles, gameVenueSummary, getFxRates } from "@/lib/data/repo";
 import { getCurrentUser } from "@/lib/session";
 import { getMatchState, estimateTravelMinutes, leaveByTime } from "@/lib/match";
-import { formatNaira, formatRelativeDay, formatTime, splitKobo } from "@/lib/format";
+import { formatNaira, formatRelativeDay, formatTime, splitKobo, GAME_JOIN_MARKUP_KOBO } from "@/lib/format";
+import { formatMoney } from "@/lib/currency";
+import { getDisplayCurrency } from "@/lib/session";
 import { isFlutterwaveConfigured } from "@/lib/payments/flutterwave";
 import { Countdown, FillBar, SpotPips, HeatPill, GuaranteePill } from "@/components/match/match-day";
 import { JoinButton } from "@/components/match/join-button";
@@ -59,6 +61,8 @@ export default async function GamePage({
   if (!game) notFound();
 
   const user = await getCurrentUser();
+  const [currency, rates] = await Promise.all([getDisplayCurrency(), getFxRates()]);
+  const money = (kobo: number) => formatMoney(kobo, currency, rates);
   const state = getMatchState(game);
   const venue = gameVenueSummary(game);
   const nearbyAlternatives = state.spotsLeft === 0
@@ -122,6 +126,7 @@ export default async function GamePage({
 
   const totalPitchKobo = game.pricePerPlayerKobo * game.capacity;
   const { each } = splitKobo(totalPitchKobo, Math.max(1, confirmed.length));
+  const effectivePriceKobo = game.effectivePricePerPlayerKobo ?? game.pricePerPlayerKobo;
 
   const site = process.env.NEXT_PUBLIC_SITE_URL ?? "https://playtempo11.com";
   const shareText = encodeURIComponent(
@@ -257,9 +262,10 @@ export default async function GamePage({
                         p.userId === game.hostId
                           ? "Host"
                           : p.status === "pending_payment"
-                            ? "Payment pending"
+                            ? "Joined · payment processing"
                             : `${p.player.position ?? "Flex"} · ${p.player.punctualityScore}% punctual`
                       }
+                      noteClassName={p.status === "pending_payment" ? "text-orange font-semibold" : undefined}
                     />
                     {isHost && !isCancelled && p.userId !== game.hostId && (
                       <RemovePlayerButton
@@ -291,7 +297,7 @@ export default async function GamePage({
                   <AddPlayerForm
                     gameId={game.id}
                     slug={game.slug}
-                    priceKobo={game.pricePerPlayerKobo}
+                    priceKobo={effectivePriceKobo}
                     walletBalanceKobo={walletBalanceKobo}
                     excludeUserIds={addPlayerExcludeIds}
                     players={addablePlayers}
@@ -347,27 +353,37 @@ export default async function GamePage({
             )}
 
             <div className="card-t p-6">
-              <div className="flex items-end justify-between">
+              {isHost ? (
+                <div className="flex items-end justify-between">
+                  <div>
+                    <div className="text-[12px] uppercase tracking-wide text-ink-muted">Per player</div>
+                    <div className="text-[30px] font-extrabold">{money(game.pricePerPlayerKobo)}</div>
+                  </div>
+                  <div className="text-right text-[12.5px] text-ink-muted">
+                    {confirmed.length > 0 && (
+                      <>
+                        Currently splitting
+                        <br />
+                        <b className="text-ink-soft">{money(each)}</b> each
+                      </>
+                    )}
+                  </div>
+                </div>
+              ) : (
                 <div>
-                  <div className="text-[12px] uppercase tracking-wide text-ink-muted">Per player</div>
-                  <div className="text-[30px] font-extrabold">{formatNaira(game.pricePerPlayerKobo)}</div>
+                  <div className="text-[12px] uppercase tracking-wide text-ink-muted">Price to join</div>
+                  <div className="text-[30px] font-extrabold">
+                    {effectivePriceKobo > 0 ? money(effectivePriceKobo + GAME_JOIN_MARKUP_KOBO) : "Free"}
+                  </div>
                 </div>
-                <div className="text-right text-[12.5px] text-ink-muted">
-                  {confirmed.length > 0 && (
-                    <>
-                      Currently splitting
-                      <br />
-                      <b className="text-ink-soft">{formatNaira(each)}</b> each
-                    </>
-                  )}
-                </div>
-              </div>
+              )}
 
               <div className="mt-5">
                 <JoinButton
                   gameId={game.id}
                   slug={game.slug}
-                  priceKobo={game.pricePerPlayerKobo}
+                  priceKobo={effectivePriceKobo}
+                  originalPriceKobo={game.pricePerPlayerKobo}
                   isMember={Boolean(mine)}
                   isWaitlisted={mine?.status === "waitlist"}
                   isPendingPayment={mine?.status === "pending_payment"}

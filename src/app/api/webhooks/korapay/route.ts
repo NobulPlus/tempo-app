@@ -62,6 +62,7 @@ export async function POST(request: Request) {
       : await completeVerifiedActionPayment({
           reference,
           amountKobo: verified.amountKobo,
+          currency: verified.currency,
           providerRef: verified.providerRef,
           raw: verified.raw,
         });

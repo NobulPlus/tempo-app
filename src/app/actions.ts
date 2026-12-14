@@ -3,8 +3,9 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { DEMO_COOKIE } from "@/lib/session";
-import { getCurrentUser, isVenueOwner } from "@/lib/session";
+import { DEMO_COOKIE, CURRENCY_COOKIE } from "@/lib/session";
+import { getCurrentUser, isVenueOwner, getDisplayCurrency } from "@/lib/session";
+import { isDisplayCurrency, type DisplayCurrency } from "@/lib/currency";
 import {
   joinGame,
   leaveGame,
@@ -76,6 +77,7 @@ import {
   saveSquadRecurringTemplate,
   toggleSquadRecurringTemplateEnabled,
   getSquadBySlug,
+  getFxRates,
 } from "@/lib/data/repo";
 import type { UserRole, PitchSize, PitchSurface, MessageReportSource, PlayerProfile } from "@/lib/types";
 import { normalisePhone, formatNaira, generateReference, formatDayShort, formatTime, GAME_JOIN_MARKUP_KOBO } from "@/lib/format";
@@ -361,7 +363,7 @@ export async function joinGameAction(
     }
 
     const paidKobo = Number(participant.paid_kobo ?? 0);
-    const dueKobo = Math.max(0, game.pricePerPlayerKobo - paidKobo);
+    const dueKobo = Math.max(0, (game.effectivePricePerPlayerKobo ?? game.pricePerPlayerKobo) - paidKobo);
     if (dueKobo <= 0) {
       revalidatePath(`/games/${slug}`);
       return { ok: true, message: "You're in. See you on the pitch." };
@@ -461,7 +463,7 @@ export async function payGameBalanceAction(
     if (!participant || participant.status !== "pending_payment") {
       return { ok: false, error: "No payment is due." };
     }
-    const dueKobo = Math.max(0, game.pricePerPlayerKobo - participant.paidKobo);
+    const dueKobo = Math.max(0, (game.effectivePricePerPlayerKobo ?? game.pricePerPlayerKobo) - participant.paidKobo);
     if (dueKobo <= 0) return { ok: true, message: "You're all paid up. See you on the pitch." };
 
     return startExactPayment({
@@ -1095,6 +1097,20 @@ async function startExactPayment(input: {
     return { ok: false, error: "Flutterwave is not configured yet." };
   }
 
+  // KoraPay only ever settles NGN — Flutterwave is the only provider that
+  // can actually charge a player in their selected display currency.
+  const currency = await getDisplayCurrency();
+  if (input.provider === "korapay" && currency !== "NGN") {
+    return { ok: false, error: "KoraPay can't charge in USD/GBP — choose Flutterwave, or switch back to NGN." };
+  }
+  let chargeCurrency: "NGN" | "USD" | "GBP" = "NGN";
+  let chargeAmountMinor = input.amountKobo;
+  if (currency !== "NGN") {
+    const rates = await getFxRates();
+    chargeCurrency = currency;
+    chargeAmountMinor = Math.round(input.amountKobo / rates[currency]);
+  }
+
   const sb = await createClient();
   const {
     data: { user: authUser },
@@ -1103,6 +1119,7 @@ async function startExactPayment(input: {
 
   const reference = `${input.referencePrefix}-${generateReference().replace("TMP-", "")}`;
   let checkoutReference = reference;
+  const admin = createAdminClient();
 
   if (input.slotId && (input.kind === "booking" || input.kind === "host_game")) {
     const { data, error } = await sb.rpc("start_external_slot_payment", {
@@ -1115,8 +1132,11 @@ async function startExactPayment(input: {
     });
     if (error) return { ok: false, error: friendlyPaymentSetupError(error.message) };
     checkoutReference = (data as { reference: string }).reference;
+    await admin
+      .from("action_payment_intents")
+      .update({ charge_currency: chargeCurrency, charge_amount_minor: chargeAmountMinor })
+      .eq("reference", checkoutReference);
   } else {
-    const admin = createAdminClient();
     if (input.gameId) {
       // A player who retries checkout (closed the banking app, tried again)
       // leaves their earlier attempt's intent stuck "pending" forever once
@@ -1138,6 +1158,8 @@ async function startExactPayment(input: {
       kind: input.kind,
       provider: input.provider,
       amount_kobo: input.amountKobo,
+      charge_currency: chargeCurrency,
+      charge_amount_minor: chargeAmountMinor,
       slot_id: input.slotId ?? null,
       game_id: input.gameId ?? null,
       participant_id: input.participantId ?? null,
@@ -1163,7 +1185,8 @@ async function startExactPayment(input: {
         })
       : await initializeFlutterwavePayment({
           reference: checkoutReference,
-          amountKobo: input.amountKobo,
+          amountKobo: chargeAmountMinor,
+          currency: chargeCurrency,
           email: authUser.email,
           name: user.fullName,
           redirectUrl: callback,
@@ -1254,6 +1277,9 @@ export async function initiateWalletTopupAction(
       : await initializeFlutterwavePayment({
           reference,
           amountKobo,
+          // Wallet top-up is NGN-only — the player enters a naira amount
+          // directly, it's never display-converted.
+          currency: "NGN",
           email: authUser.email,
           name: user.fullName,
           redirectUrl: `${site}/wallet/callback${nextPath ? `?next=${encodeURIComponent(nextPath)}` : ""}`,
@@ -1357,6 +1383,8 @@ export async function purchaseMembershipAction(
       : await initializeFlutterwavePayment({
           reference,
           amountKobo,
+          // Membership pricing is a fixed NGN constant — not display-converted.
+          currency: "NGN",
           email: authUser.email,
           name: user.fullName,
           redirectUrl: `${site}/wallet/callback`,
@@ -1644,6 +1672,25 @@ export async function saveVenueBankAccountAction(_prev: ActionState, formData: F
   return { ok: true, message: "Bank account saved." };
 }
 
+export async function setFxRateAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const admin = await requireAdmin();
+  if (!admin) return { ok: false, error: "Not authorized." };
+
+  const currency = String(formData.get("currency") ?? "");
+  const rate = Number(formData.get("rate"));
+  if ((currency !== "USD" && currency !== "GBP") || !Number.isFinite(rate) || rate <= 0) {
+    return { ok: false, error: "Enter a valid rate." };
+  }
+
+  const sb = await createClient();
+  const { error } = await sb.rpc("set_fx_rate", { p_currency: currency, p_rate: rate });
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/admin/finance");
+  revalidatePath("/", "layout");
+  return { ok: true, message: `${currency} rate updated.` };
+}
+
 const adminVenuePayoutSchema = z.object({
   requestId: z.string().uuid(),
   decision: z.enum(["paid", "rejected"]),
@@ -1714,6 +1761,7 @@ const hostSchema = z.object({
   bibsProvided: z.coerce.boolean().optional(),
   preconfirmedPlayerCount: z.coerce.number().int().min(0).optional(),
   hostPlaying: z.coerce.boolean().optional(),
+  fillBroadcastEnabled: z.coerce.boolean().optional(),
   venueName: z.string().min(2).max(120).optional(),
   venueArea: z.string().min(2).max(60).optional(),
   venueAddress: z.string().min(5).max(240).optional(),
@@ -1743,6 +1791,7 @@ export async function createGameAction(
     bibsProvided: formData.get("bibsProvided") === "on",
     preconfirmedPlayerCount: formData.get("preconfirmedPlayerCount") || undefined,
     hostPlaying: formData.get("hostPlaying") === "on",
+    fillBroadcastEnabled: formData.get("fillBroadcastEnabled") === "on",
     venueName: formData.get("venueName") || undefined,
     venueArea: formData.get("venueArea") || undefined,
     venueAddress: formData.get("venueAddress") || undefined,
@@ -1760,6 +1809,7 @@ export async function createGameAction(
   const preconfirmedPlayerCount = v.preconfirmedPlayerCount ?? 0;
   const hostPlaying = isExistingSession ? true : Boolean(v.hostPlaying);
   const hostSeat = hostPlaying ? 1 : 0;
+  const fillBroadcastEnabled = Boolean(v.fillBroadcastEnabled);
   if (!isExistingSession && !isOffPlatform && !v.slotId) return { ok: false, error: "Pick a time slot." };
   if (isExistingSession && !v.preconfirmedPlayerCount) return { ok: false, error: "Enter the players already confirmed." };
   if (isExistingSession && preconfirmedPlayerCount >= v.capacity) {
@@ -1800,6 +1850,7 @@ export async function createGameAction(
       p_activity_type: v.activityType ?? "football",
       p_preconfirmed_player_count: preconfirmedPlayerCount,
       p_host_playing: hostPlaying,
+      p_fill_broadcast_enabled: fillBroadcastEnabled,
     });
     if (error) return { ok: false, error: error.message };
     revalidatePath("/games");
@@ -1853,6 +1904,7 @@ export async function createGameAction(
       p_price_per_player_kobo: v.pricePerPlayerNaira * 100,
       p_preconfirmed_player_count: preconfirmedPlayerCount,
       p_bibs_provided: Boolean(v.bibsProvided),
+      p_fill_broadcast_enabled: fillBroadcastEnabled,
     });
     if (error) return { ok: false, error: error.message };
     revalidatePath("/games");
@@ -1991,6 +2043,7 @@ export async function createGameAction(
       p_bibs_provided: Boolean(v.bibsProvided),
       p_preconfirmed_player_count: preconfirmedPlayerCount,
       p_host_playing: hostPlaying,
+      p_fill_broadcast_enabled: fillBroadcastEnabled,
     });
 
     if (error) {
@@ -2029,6 +2082,7 @@ export async function createGameAction(
       pitch_name: slot.pitch.name,
       venue_name: slot.pitch.venue.name,
       host_playing: hostPlaying,
+      fill_broadcast_enabled: fillBroadcastEnabled,
     },
   });
 }
@@ -2387,6 +2441,23 @@ export async function demoSignIn(profileId: string) {
     maxAge: 60 * 60 * 24 * 30,
   });
   revalidatePath("/", "layout");
+}
+
+/**
+ * Display-only — prices still charge in NGN everywhere. Not httpOnly: the
+ * client CurrencyProvider sets this from a click, and nothing server-side
+ * ever needs to distrust it (worst case a tampered value just falls back
+ * to NGN display, same as a missing cookie).
+ */
+export async function setDisplayCurrencyAction(currency: DisplayCurrency) {
+  if (!isDisplayCurrency(currency)) return;
+  const jar = await cookies();
+  jar.set(CURRENCY_COOKIE, currency, {
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
+  });
 }
 
 /* ------------------------------------------------------------------ venue -- */

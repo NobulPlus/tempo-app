@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
-import { getSlot, computeBookingTotal, getWalletBalance, isOnBookingWaitlist } from "@/lib/data/repo";
-import { getCurrentUser } from "@/lib/session";
-import { formatNaira, formatRelativeDay, formatTime } from "@/lib/format";
+import { getSlot, computeBookingTotal, getWalletBalance, isOnBookingWaitlist, getFxRates } from "@/lib/data/repo";
+import { getCurrentUser, getDisplayCurrency } from "@/lib/session";
+import { formatRelativeDay, formatTime } from "@/lib/format";
+import { formatMoney } from "@/lib/currency";
 import { isFlutterwaveConfigured } from "@/lib/payments/flutterwave";
 import { CheckoutForm } from "@/components/booking/checkout-form";
 import { WaitlistButton } from "@/components/booking/waitlist-button";
@@ -67,6 +68,8 @@ export default async function BookPage({
   );
   const { feeKobo: serviceFeeKobo, totalKobo } = computeBookingTotal(slot.priceKobo, playerMembershipActive);
   const walletBalanceKobo = await getWalletBalance(user.id);
+  const [currency, rates] = await Promise.all([getDisplayCurrency(), getFxRates()]);
+  const money = (kobo: number) => formatMoney(kobo, currency, rates);
 
   return (
     <div className="py-12">
@@ -114,7 +117,7 @@ export default async function BookPage({
             <dl className="mt-5 space-y-2.5 text-[14px]">
               <div className="flex justify-between">
                 <dt className="text-ink-soft">Pitch hire (1 hour)</dt>
-                <dd>{formatNaira(slot.priceKobo)}</dd>
+                <dd>{money(slot.priceKobo)}</dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-ink-soft">
@@ -123,11 +126,11 @@ export default async function BookPage({
                     <span className="ml-1.5 text-[12px] font-semibold text-green">— waived (Player membership)</span>
                   )}
                 </dt>
-                <dd>{formatNaira(serviceFeeKobo)}</dd>
+                <dd>{money(serviceFeeKobo)}</dd>
               </div>
               <div className="flex justify-between border-t border-white/10 pt-2.5 text-[17px] font-extrabold">
                 <dt>Total</dt>
-                <dd>{formatNaira(totalKobo)}</dd>
+                <dd>{money(totalKobo)}</dd>
               </div>
             </dl>
 

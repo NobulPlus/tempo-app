@@ -15,6 +15,7 @@ import { formatNaira, formatDayShort, formatTime, GAME_JOIN_MARKUP_KOBO } from "
 import { CheckIcon, CloseIcon, ClockIcon } from "@/components/icons";
 import { ToastContext } from "@/components/toast/toast-provider";
 import { useActionToast } from "@/components/toast/use-action-toast";
+import { useCurrency } from "@/components/currency-provider";
 
 const initial: ActionState = {};
 
@@ -22,6 +23,7 @@ export function JoinButton({
   gameId,
   slug,
   priceKobo,
+  originalPriceKobo,
   isMember,
   isWaitlisted,
   isPendingPayment,
@@ -41,6 +43,7 @@ export function JoinButton({
   gameId: string;
   slug: string;
   priceKobo: number;
+  originalPriceKobo?: number;
   isMember: boolean;
   isWaitlisted: boolean;
   isPendingPayment: boolean;
@@ -59,9 +62,19 @@ export function JoinButton({
 }) {
   const router = useRouter();
   const toast = useContext(ToastContext);
+  const { currency, formatMoney } = useCurrency();
   const [pending, start] = useTransition();
   const [confirmingCancel, setConfirmingCancel] = useState(false);
-  const [provider, setProvider] = useState<"korapay" | "flutterwave" | "wallet">("korapay");
+  const [selectedProvider, setProvider] = useState<"korapay" | "flutterwave" | "wallet">("korapay");
+  // KoraPay can't charge non-NGN — if the player picked it, then switched
+  // currency away from NGN (or Flutterwave stopped being an option), fall
+  // back instead of submitting an unpayable choice.
+  const provider =
+    currency !== "NGN" && selectedProvider === "korapay"
+      ? flutterwaveEnabled
+        ? "flutterwave"
+        : "wallet"
+      : selectedProvider;
   const [cancelState, cancelAction, cancelPending] = useActionState(cancelGameAction, initial);
   useActionToast(cancelState);
 
@@ -167,10 +180,10 @@ export function JoinButton({
           <div className="rounded-xl border border-gold/35 bg-gold/12 px-4 py-3.5 text-center">
             <p className="flex items-center justify-center gap-1.5 text-[14px] font-semibold text-gold">
               <ClockIcon size={15} />
-              {formatNaira(checkoutDueKobo)} still due
+              {formatMoney(checkoutDueKobo)} still due
             </p>
             <p className="mt-1 text-[12.5px] text-ink-soft">
-              {paidKobo > 0 ? `You've paid ${formatNaira(paidKobo)} of ${formatNaira(priceKobo)}. ` : ""}
+              {paidKobo > 0 ? `You've paid ${formatMoney(paidKobo)} of ${formatMoney(priceKobo)}. ` : ""}
               {paymentDeadline
                 ? `Complete it by ${formatDayShort(paymentDeadline)}, ${formatTime(paymentDeadline)} to keep your spot.`
                 : "Complete it soon to keep your spot."}
@@ -181,7 +194,7 @@ export function JoinButton({
             disabled={pending}
             className="btn-t btn-green-t mt-2.5 w-full"
           >
-            {pending ? "Opening checkout..." : `Complete payment — ${formatNaira(checkoutDueKobo)}`}
+            {pending ? "Opening checkout..." : `Complete payment — ${formatMoney(checkoutDueKobo)}`}
           </button>
           <PaymentChannelPicker
             value={provider}
@@ -227,29 +240,38 @@ export function JoinButton({
         <>
           {(() => {
             const canUseCredit = walletBalanceKobo >= priceKobo;
+            const discounted = Boolean(originalPriceKobo && originalPriceKobo > priceKobo);
             const checkoutPriceKobo = priceKobo > 0 && provider !== "wallet" ? priceKobo + GAME_JOIN_MARKUP_KOBO : priceKobo;
             return (
               <>
-          <button
-            onClick={() => run(() => joinGameAction(gameId, slug, priceKobo, provider))}
-            disabled={pending}
-            className={`btn-t w-full ${spotsLeft === 0 ? "btn-ghost-t" : "btn-green-t"}`}
-          >
-            {pending
-              ? "Joining…"
-              : spotsLeft === 0
-                ? "Join the waitlist"
-                : `Join game — ${formatNaira(checkoutPriceKobo)}`}
-          </button>
-          {spotsLeft > 0 && (
-            <PaymentChannelPicker
-              value={provider}
-              onChange={setProvider}
-              canUseCredit={canUseCredit}
-              walletBalanceKobo={walletBalanceKobo}
-              flutterwaveEnabled={flutterwaveEnabled}
-            />
-          )}
+                {discounted && spotsLeft > 0 && (
+                  <p className="mb-2 flex items-center justify-center gap-2 text-center text-[13px] font-semibold text-orange">
+                    <span className="text-ink-muted line-through">{formatMoney(originalPriceKobo!)}</span>
+                    {priceKobo === 0 ? "Free — last spots!" : `${formatMoney(checkoutPriceKobo)} — filling up fast`}
+                  </p>
+                )}
+                <button
+                  onClick={() => run(() => joinGameAction(gameId, slug, priceKobo, provider))}
+                  disabled={pending}
+                  className={`btn-t w-full ${spotsLeft === 0 ? "btn-ghost-t" : "btn-green-t"}`}
+                >
+                  {pending
+                    ? "Joining…"
+                    : spotsLeft === 0
+                      ? "Join the waitlist"
+                      : priceKobo === 0
+                        ? "Join game — free"
+                        : `Join game — ${formatMoney(checkoutPriceKobo)}`}
+                </button>
+                {spotsLeft > 0 && (
+                  <PaymentChannelPicker
+                    value={provider}
+                    onChange={setProvider}
+                    canUseCredit={canUseCredit}
+                    walletBalanceKobo={walletBalanceKobo}
+                    flutterwaveEnabled={flutterwaveEnabled}
+                  />
+                )}
               </>
             );
           })()}
@@ -272,14 +294,16 @@ function PaymentChannelPicker({
   walletBalanceKobo: number;
   flutterwaveEnabled: boolean;
 }) {
+  const { currency, formatMoney } = useCurrency();
   const options: Array<{
     value: "korapay" | "flutterwave" | "wallet";
     label: string;
     logo?: string;
     hint?: string;
-  }> = [
-    { value: "korapay", label: "KoraPay", logo: "/payments/korapay.png" },
-  ];
+  }> = [];
+  if (currency === "NGN") {
+    options.push({ value: "korapay", label: "KoraPay", logo: "/payments/korapay.png" });
+  }
   if (flutterwaveEnabled) {
     options.push({ value: "flutterwave", label: "Flutterwave", logo: "/payments/flutterwave.png" });
   }
@@ -287,12 +311,17 @@ function PaymentChannelPicker({
     options.push({
       value: "wallet",
       label: "Tempo credit",
-      hint: `${formatNaira(walletBalanceKobo)} available`,
+      hint: `${formatMoney(walletBalanceKobo)} available`,
     });
   }
 
   return (
     <div className="mt-2">
+      {currency !== "NGN" && !flutterwaveEnabled && (
+        <p className="mb-2 text-[11.5px] text-orange">
+          Flutterwave isn&apos;t set up in this environment — switch to NGN to pay.
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-2">
       {options.map((provider) => (
         <button
@@ -326,7 +355,7 @@ function PaymentChannelPicker({
       </div>
       {walletBalanceKobo > 0 && !canUseCredit && value !== "wallet" && (
         <p className="mt-2 text-[11.5px] leading-relaxed text-ink-muted">
-          {formatNaira(walletBalanceKobo)} Tempo credit will be applied first; checkout will request the remaining balance.
+          {formatMoney(walletBalanceKobo)} Tempo credit will be applied first; checkout will request the remaining balance.
         </p>
       )}
     </div>

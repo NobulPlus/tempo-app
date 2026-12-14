@@ -25,6 +25,7 @@ import {
 } from "@/components/icons";
 import { OptionRow } from "@/components/ui/option-row";
 import { useActionToast } from "@/components/toast/use-action-toast";
+import { useCurrency } from "@/components/currency-provider";
 
 const initial: ActionState = {};
 
@@ -76,6 +77,7 @@ export function HostForm({
 }) {
   const [state, action, pending] = useActionState(createGameAction, initial);
   useActionToast(state);
+  const { currency, formatMoney } = useCurrency();
   const initialSlot = initialSlotId ? slots.find((s) => s.id === initialSlotId) : null;
 
   const [slotId, setSlotId] = useState(initialSlot?.id ?? "");
@@ -92,6 +94,7 @@ export function HostForm({
   const [level, setLevel] = useState<string>("casual");
   const [capacity, setCapacity] = useState(10);
   const [hostPlaying, setHostPlaying] = useState(true);
+  const [fillBroadcastEnabled, setFillBroadcastEnabled] = useState(true);
   const [preconfirmed, setPreconfirmed] = useState(0);
   const [minimum, setMinimum] = useState(8);
   const [dateKey, setDateKey] = useState(initialSlot ? slotDateKey(initialSlot.startsAt) : "all");
@@ -476,7 +479,7 @@ export function HostForm({
                     {day.count > 0 && (
                       <>
                         <span className="mt-1 block text-[10px] text-ink-muted">{day.count} open</span>
-                        <span className="block truncate text-[10px] font-semibold">{formatNaira(day.minPriceKobo, { compact: true })}</span>
+                        <span className="block truncate text-[10px] font-semibold">{formatMoney(day.minPriceKobo, { compact: true })}</span>
                       </>
                     )}
                   </button>
@@ -643,6 +646,25 @@ export function HostForm({
               </div>
             )}
 
+            <div className="sm:col-span-2">
+              <label className="flex items-center gap-3 text-[14px] text-ink-soft">
+                <input
+                  type="checkbox"
+                  name="fillBroadcastEnabled"
+                  checked={fillBroadcastEnabled}
+                  onChange={(e) => setFillBroadcastEnabled(e.target.checked)}
+                  className="h-4 w-4 accent-[#00e676]"
+                />
+                Email every Tempo user a discount if this game isn&apos;t filling up
+              </label>
+              <p className="mt-1.5 text-[12px] text-ink-muted">
+                As kickoff gets close, an under-filled game gets an escalating discount
+                (up to free for the last spots) broadcast platform-wide to try to fill
+                it — you absorb the discount, not Tempo. Turn this off for a private or
+                invite-only game.
+              </p>
+            </div>
+
             <div>
               <NumberField
                 id="minimumToGuarantee"
@@ -757,9 +779,9 @@ export function HostForm({
             {slot && mode === "new" && (
               <div className="mt-4 rounded-2xl border border-gold/30 bg-gold/8 p-4 text-center">
                   <div className="text-[12px] text-ink-muted">You pay now to reserve the pitch</div>
-                <div className="mt-0.5 text-[24px] font-extrabold text-gold">{formatNaira(hostTotalKobo)}</div>
+                <div className="mt-0.5 text-[24px] font-extrabold text-gold">{formatMoney(hostTotalKobo)}</div>
                 <div className="mt-0.5 text-[11.5px] text-ink-muted">
-                  {formatNaira(slot.priceKobo)} pitch hire + 5% service fee
+                  {formatMoney(slot.priceKobo)} pitch hire + 5% service fee
                 </div>
               </div>
             )}
@@ -801,21 +823,33 @@ export function HostForm({
             {mode === "new" && <fieldset className="mt-5">
               <legend className="mb-2 text-[13px] font-semibold text-ink-soft">Payment channel</legend>
               <div className="grid grid-cols-2 gap-2">
-                <PaymentOption value="korapay" label="KoraPay" logo="/payments/korapay.png" defaultChecked />
+                {currency === "NGN" && (
+                  <PaymentOption value="korapay" label="KoraPay" logo="/payments/korapay.png" defaultChecked />
+                )}
                 {flutterwaveEnabled && (
-                  <PaymentOption value="flutterwave" label="Flutterwave" logo="/payments/flutterwave.png" />
+                  <PaymentOption
+                    value="flutterwave"
+                    label="Flutterwave"
+                    logo="/payments/flutterwave.png"
+                    defaultChecked={currency !== "NGN"}
+                  />
                 )}
                 {canUseCredit && (
                   <PaymentOption
                     value="wallet"
                     label="Tempo credit"
-                    hint={`${formatNaira(walletBalanceKobo)} available`}
+                    hint={`${formatMoney(walletBalanceKobo)} available`}
                   />
                 )}
               </div>
+              {currency !== "NGN" && !flutterwaveEnabled && (
+                <p className="mt-2 text-[11.5px] text-orange">
+                  Flutterwave isn&apos;t set up in this environment — switch to NGN to pay.
+                </p>
+              )}
               {slot && walletBalanceKobo > 0 && !canUseCredit && (
                 <p className="mt-2 text-[11.5px] text-ink-muted">
-                  Tempo credit available: {formatNaira(walletBalanceKobo)}. This can only be used when it covers the full amount.
+                  Tempo credit available: {formatMoney(walletBalanceKobo)}. This can only be used when it covers the full amount.
                 </p>
               )}
             </fieldset>}
@@ -841,7 +875,7 @@ export function HostForm({
                   : mode === "off_platform"
                     ? "Publish game"
                     : slot
-                      ? `Pay ${formatNaira(hostTotalKobo)} & publish`
+                      ? `Pay ${formatMoney(hostTotalKobo)} & publish`
                       : "Publish game"}
             </button>
           </div>
@@ -860,6 +894,7 @@ function SlotCard({
   selected: boolean;
   onSelect: () => void;
 }) {
+  const { formatMoney } = useCurrency();
   return (
     <button
       type="button"
@@ -883,7 +918,7 @@ function SlotCard({
       </div>
       <div className="mt-3 flex items-center justify-between border-t border-white/8 pt-3">
         <span className="text-[12px] text-ink-muted">{slot.size}</span>
-        <span className="text-[14px] font-extrabold text-green">{formatNaira(slot.priceKobo)}</span>
+        <span className="text-[14px] font-extrabold text-green">{formatMoney(slot.priceKobo)}</span>
       </div>
     </button>
   );
