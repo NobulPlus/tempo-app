@@ -800,7 +800,7 @@ export function HostForm({
 
             {mode === "new" && <fieldset className="mt-5">
               <legend className="mb-2 text-[13px] font-semibold text-ink-soft">Payment channel</legend>
-              <div className="grid gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 <PaymentOption value="korapay" label="KoraPay" logo="/payments/korapay.png" defaultChecked />
                 {flutterwaveEnabled && (
                   <PaymentOption value="flutterwave" label="Flutterwave" logo="/payments/flutterwave.png" />
