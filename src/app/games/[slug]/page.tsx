@@ -5,6 +5,7 @@ import { canManageGameAttendance, getGameBySlug, getGameChatMessages, getGameChe
 import { getCurrentUser } from "@/lib/session";
 import { getMatchState, estimateTravelMinutes, leaveByTime } from "@/lib/match";
 import { formatNaira, formatRelativeDay, formatTime, splitKobo } from "@/lib/format";
+import { isFlutterwaveConfigured } from "@/lib/payments/flutterwave";
 import { Countdown, FillBar, SpotPips, HeatPill, GuaranteePill } from "@/components/match/match-day";
 import { JoinButton } from "@/components/match/join-button";
 import { MinimumDecisionBanner, HostReimbursementCard } from "@/components/match/host-controls";
@@ -381,6 +382,7 @@ export default async function GamePage({
                   hasEnded={state.hasEnded}
                   walletBalanceKobo={walletBalanceKobo}
                   canHostCancel={canHostCancel}
+                  flutterwaveEnabled={isFlutterwaveConfigured()}
                 />
               </div>
 

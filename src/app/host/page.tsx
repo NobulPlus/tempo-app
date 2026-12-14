@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/session";
 import { listPitches, getSlotsForPitch, getWalletBalance, getBookingsForUser } from "@/lib/data/repo";
 import { formatNaira, formatRelativeDay, formatTime } from "@/lib/format";
+import { isFlutterwaveConfigured } from "@/lib/payments/flutterwave";
 import { HostForm, type HostSlotOption } from "@/components/host/host-form";
 
 export const dynamic = "force-dynamic";
@@ -112,6 +113,7 @@ export default async function HostPage({
             slots={slots}
             initialSlotId={initialSlotId}
             walletBalanceKobo={walletBalanceKobo}
+            flutterwaveEnabled={isFlutterwaveConfigured()}
             existingBookings={bookings
               .filter((booking) => booking.status === "confirmed" && booking.slot && booking.slot.startsAt > currentIso)
               .map((booking) => ({
