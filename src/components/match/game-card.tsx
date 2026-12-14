@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getMatchState } from "@/lib/match";
-import { formatRelativeDay, formatTime } from "@/lib/format";
+import { formatRelativeDay, formatTime, GAME_JOIN_MARKUP_KOBO } from "@/lib/format";
 import { formatMoney } from "@/lib/currency";
 import { getDisplayCurrency } from "@/lib/session";
 import { PinIcon, ClockIcon, StarIcon, BallDetailedIcon } from "@/components/icons";
@@ -18,8 +18,13 @@ const LEVEL_STYLE: Record<string, string> = {
 export async function GameCard({ game }: { game: GameFull }) {
   const state = getMatchState(game);
   const venue = gameVenueSummary(game);
-  const priceKobo = game.effectivePricePerPlayerKobo ?? game.pricePerPlayerKobo;
-  const discounted = priceKobo < game.pricePerPlayerKobo;
+  const basePriceKobo = game.effectivePricePerPlayerKobo ?? game.pricePerPlayerKobo;
+  const discounted = basePriceKobo < game.pricePerPlayerKobo;
+  // Shown price includes the flat join markup players are actually charged
+  // at checkout (see games/[slug]/page.tsx's "Price to join") so this card
+  // never advertises a lower number than what Join leads to.
+  const priceKobo = basePriceKobo > 0 ? basePriceKobo + GAME_JOIN_MARKUP_KOBO : 0;
+  const originalPriceKobo = game.pricePerPlayerKobo > 0 ? game.pricePerPlayerKobo + GAME_JOIN_MARKUP_KOBO : 0;
   const [currency, rates] = await Promise.all([getDisplayCurrency(), getFxRates()]);
   const money = (kobo: number) => formatMoney(kobo, currency, rates);
 
@@ -93,7 +98,7 @@ export async function GameCard({ game }: { game: GameFull }) {
         <div className="text-right leading-tight">
           <div className="text-[11px] uppercase tracking-wide text-ink-muted">per player</div>
           {discounted && (
-            <div className="text-[12px] text-ink-muted line-through">{money(game.pricePerPlayerKobo)}</div>
+            <div className="text-[12px] text-ink-muted line-through">{money(originalPriceKobo)}</div>
           )}
           <div className={`text-[17px] font-bold ${discounted ? "text-orange" : ""}`}>
             {priceKobo === 0 ? "Free" : money(priceKobo)}
@@ -123,6 +128,8 @@ export async function GameCard({ game }: { game: GameFull }) {
 export async function GameCardMini({ game }: { game: GameFull }) {
   const state = getMatchState(game);
   const venue = gameVenueSummary(game);
+  const basePriceKobo = game.effectivePricePerPlayerKobo ?? game.pricePerPlayerKobo;
+  const priceKobo = basePriceKobo > 0 ? basePriceKobo + GAME_JOIN_MARKUP_KOBO : 0;
   const [currency, rates] = await Promise.all([getDisplayCurrency(), getFxRates()]);
   return (
     <Link
@@ -146,7 +153,7 @@ export async function GameCardMini({ game }: { game: GameFull }) {
       </div>
       <div className="relative mt-2 flex items-center justify-between text-[12.5px]">
         <span className="text-ink-soft">{state.label}</span>
-        <span className="font-semibold">{formatMoney(game.pricePerPlayerKobo, currency, rates, { compact: true })}</span>
+        <span className="font-semibold">{formatMoney(priceKobo, currency, rates, { compact: true })}</span>
       </div>
     </Link>
   );
