@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getGameBySlug } from "@/lib/data/repo";
 import { getCurrentUser } from "@/lib/session";
+import { isSupabaseConfigured } from "@/lib/supabase/server";
+import { isKorapayConfigured } from "@/lib/payments/korapay";
 import { isFlutterwaveConfigured } from "@/lib/payments/flutterwave";
 import { TopupForm } from "@/components/wallet/topup-form";
 
@@ -35,7 +37,7 @@ export default async function GamePaymentPage({
         A spot on the roster is only reserved once you&apos;ve paid in full.
       </p>
       <TopupForm
-        providers={{ korapay: false, flutterwave: isFlutterwaveConfigured() }}
+        providers={{ korapay: !isSupabaseConfigured() || isKorapayConfigured(), flutterwave: isFlutterwaveConfigured() }}
         lockedAmountNaira={locked}
         next={`/games/${slug}`}
       />
