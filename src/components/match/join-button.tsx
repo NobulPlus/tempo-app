@@ -67,23 +67,19 @@ export function JoinButton({
   const { currency, formatMoney, rates, setCurrency } = useCurrency();
   const [pending, start] = useTransition();
   const [confirmingCancel, setConfirmingCancel] = useState(false);
-  const [selectedProvider, setProvider] = useState<"korapay" | "flutterwave" | "wallet">("korapay");
+  const [selectedProvider, setProvider] = useState<"korapay" | "flutterwave" | "wallet">(
+    flutterwaveEnabled ? "flutterwave" : "wallet",
+  );
   // Flutterwave is the only provider that can charge non-NGN, so it's the
   // only path worth interrupting with a currency choice before checkout —
-  // KoraPay/wallet are always NGN and go straight through.
+  // wallet is always NGN and goes straight through. KoraPay is hidden from
+  // the picker for now (Flutterwave-only rollout), kept in the type union
+  // as defense-in-depth for the server-side provider check.
   const [currencyPrompt, setCurrencyPrompt] = useState<
     null | { kind: "join"; amountKobo: number } | { kind: "balance"; amountKobo: number }
   >(null);
   const [pickedCurrency, setPickedCurrency] = useState<DisplayCurrency>(currency);
-  // KoraPay can't charge non-NGN — if the player picked it, then switched
-  // currency away from NGN (or Flutterwave stopped being an option), fall
-  // back instead of submitting an unpayable choice.
-  const provider =
-    currency !== "NGN" && selectedProvider === "korapay"
-      ? flutterwaveEnabled
-        ? "flutterwave"
-        : "wallet"
-      : selectedProvider;
+  const provider = selectedProvider;
   const [cancelState, cancelAction, cancelPending] = useActionState(cancelGameAction, initial);
   useActionToast(cancelState);
 
@@ -394,9 +390,6 @@ function PaymentChannelPicker({
     logo?: string;
     hint?: string;
   }> = [];
-  if (currency === "NGN") {
-    options.push({ value: "korapay", label: "KoraPay", logo: "/payments/korapay.png" });
-  }
   if (flutterwaveEnabled) {
     options.push({ value: "flutterwave", label: "Flutterwave", logo: "/payments/flutterwave.png" });
   }
