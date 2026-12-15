@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/session";
+import { isSupabaseConfigured } from "@/lib/supabase/server";
+import { isKorapayConfigured } from "@/lib/payments/korapay";
 import { isFlutterwaveConfigured } from "@/lib/payments/flutterwave";
 import { MembershipPurchaseForm } from "@/components/membership/membership-purchase-form";
 import { ClaimCreditButton } from "@/components/membership/claim-credit-button";
@@ -24,7 +26,7 @@ export default async function MembershipPage({
 
   const { purchase, reason } = await searchParams;
   const providers = {
-    korapay: false,
+    korapay: !isSupabaseConfigured() || isKorapayConfigured(),
     flutterwave: isFlutterwaveConfigured(),
   };
 
