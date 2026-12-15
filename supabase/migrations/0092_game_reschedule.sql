@@ -11,7 +11,7 @@ alter table games
   add column if not exists reschedule_opt_out_deadline timestamptz;
 
 create table if not exists game_reschedule_notices (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   game_id uuid not null references games(id) on delete cascade,
   user_id uuid not null references profiles(id) on delete cascade,
   old_starts_at timestamptz not null,
