@@ -521,6 +521,69 @@ ${refunded ? `\nView your wallet: ${url}` : ""}${textFooter()}`;
   };
 }
 
+export function gameRescheduledEmail(input: {
+  fullName: string;
+  title: string;
+  venueName: string;
+  slug: string;
+  oldKickoffISO: string;
+  newKickoffISO: string;
+  optOutDeadlineISO: string;
+}): EmailContent {
+  const was = `${formatDayShort(input.oldKickoffISO)}, ${formatTime(input.oldKickoffISO)}`;
+  const now = `${formatDayShort(input.newKickoffISO)}, ${formatTime(input.newKickoffISO)}`;
+  const optOutBy = `${formatDayShort(input.optOutDeadlineISO)}, ${formatTime(input.optOutDeadlineISO)}`;
+  const firstName = input.fullName.split(" ")[0];
+  const url = `${site()}/games/${input.slug}`;
+
+  const html = emailLayout({
+    previewText: `${input.title} moved to ${now}`,
+    ctaLabel: "View game",
+    ctaUrl: url,
+    bodyHtml: `
+      <p style="margin:0;">Hey ${firstName},</p>
+      <p style="margin:12px 0 0;">
+        The host moved <strong>${input.title}</strong> at ${input.venueName} from ${was} to
+        <strong>${now}</strong>. You're still on the roster — nothing else changes and you don't
+        need to pay again.
+      </p>
+      <p style="margin:12px 0 0;">
+        Can't make the new time? You can opt out for a full refund to your Tempo wallet, but only
+        until <strong>${optOutBy}</strong>.
+      </p>
+      ${highlightBox([
+        ["Game", input.title],
+        ["Venue", input.venueName],
+        ["Was", was],
+        ["Now", now],
+        ["Opt out by", optOutBy],
+      ])}
+    `,
+  });
+
+  const text = `Hey ${firstName},
+
+The host moved ${input.title} at ${input.venueName} from ${was} to ${now}. You're still on the
+roster — nothing else changes and you don't need to pay again.
+
+Can't make the new time? You can opt out for a full refund to your Tempo wallet, but only until
+${optOutBy}.
+
+Game: ${input.title}
+Venue: ${input.venueName}
+Was: ${was}
+Now: ${now}
+Opt out by: ${optOutBy}
+
+View game: ${url}${textFooter()}`;
+
+  return {
+    subject: `${input.title} moved to ${now}`,
+    html,
+    text,
+  };
+}
+
 export function gameHoldExpiredEmail(input: {
   fullName: string;
   title: string;

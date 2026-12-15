@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { canManageGameAttendance, getGameBySlug, getGameChatMessages, getGameCheckInCode, getGameCheckInCodes, getWalletBalance, listGames, listProfiles, gameVenueSummary, getFxRates } from "@/lib/data/repo";
+import { canManageGameAttendance, getGameBySlug, getGameChatMessages, getGameCheckInCode, getGameCheckInCodes, getWalletBalance, listGames, listProfiles, gameVenueSummary, getFxRates, getSlotsForPitch } from "@/lib/data/repo";
 import { getCurrentUser } from "@/lib/session";
 import { getMatchState, estimateTravelMinutes, leaveByTime } from "@/lib/match";
 import { formatNaira, formatRelativeDay, formatTime, splitKobo, GAME_JOIN_MARKUP_KOBO } from "@/lib/format";
@@ -11,6 +11,7 @@ import { isFlutterwaveConfigured } from "@/lib/payments/flutterwave";
 import { Countdown, FillBar, SpotPips, HeatPill, GuaranteePill } from "@/components/match/match-day";
 import { JoinButton } from "@/components/match/join-button";
 import { MinimumDecisionBanner, HostReimbursementCard } from "@/components/match/host-controls";
+import { RescheduleGameModal, RescheduleNoticeBanner } from "@/components/match/reschedule-game";
 import { AttendancePanel } from "@/components/match/attendance-panel";
 import { GameChatPanel } from "@/components/match/game-chat-panel";
 import { PlayerChip } from "@/components/player/player-card";
@@ -88,6 +89,15 @@ export default async function GamePage({
   );
   const refundKobo = refundable.reduce((sum, p) => sum + p.paidKobo, 0);
   const canHostCancel = state.filled * 100 < game.capacity * 80;
+  const canReschedule = isHost && !isCancelled && (game.status === "open" || game.status === "locked") && !game.isExistingSession && Boolean(game.pitchId);
+  const rescheduleSlots = canReschedule ? await getSlotsForPitch(game.pitchId!, 21) : [];
+  const canOptOutOfReschedule = Boolean(
+    !isHost &&
+      game.rescheduleOptOutDeadline &&
+      new Date(game.rescheduleOptOutDeadline) > new Date() &&
+      mine &&
+      ["confirmed", "pending_payment"].includes(mine.status),
+  );
 
   const kickoff = new Date(game.startsAt);
   const travel = estimateTravelMinutes(
@@ -193,6 +203,16 @@ export default async function GamePage({
                   {game.offPlatformVenue?.address ? `${game.offPlatformVenue.address} — ` : ""}
                   Host-arranged venue, not verified by Tempo.
                 </p>
+              )}
+
+              {game.rescheduledFromStartsAt && !isCancelled && (
+                <RescheduleNoticeBanner
+                  gameId={game.id}
+                  slug={game.slug}
+                  rescheduledFromStartsAt={game.rescheduledFromStartsAt}
+                  startsAt={game.startsAt}
+                  canOptOut={canOptOutOfReschedule}
+                />
               )}
 
               <p className="relative mt-5 text-[15.5px] leading-relaxed text-ink-soft">
@@ -401,6 +421,10 @@ export default async function GamePage({
                   flutterwaveEnabled={isFlutterwaveConfigured()}
                 />
               </div>
+
+              {canReschedule && (
+                <RescheduleGameModal gameId={game.id} slug={game.slug} slots={rescheduleSlots} />
+              )}
 
               <div className="mt-2.5 flex gap-2.5">
                 <a

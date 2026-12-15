@@ -272,6 +272,10 @@ export interface Game {
   hostEarningsKobo?: number;
   minimumDecisionDeadline?: string | null;
   minimumDecisionStatus?: "pending" | "go_ahead" | "cancelled" | "not_needed";
+  /** Set once a host moves this game to a different slot — the time it was moved from. */
+  rescheduledFromStartsAt?: string | null;
+  /** While now() is before this, an affected participant can opt out for a full refund. */
+  rescheduleOptOutDeadline?: string | null;
   createdAt: string;
   pitch?: Pitch | null;
   host?: PlayerProfile;

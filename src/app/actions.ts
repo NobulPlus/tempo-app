@@ -11,6 +11,8 @@ import {
   leaveGame,
   payGameBalance,
   cancelGame,
+  rescheduleGame,
+  optOutOfReschedule,
   removeGameParticipant,
   addGameParticipants,
   decideGameMinimum,
@@ -94,6 +96,7 @@ import {
   bookingCancelledEmail,
   welcomeEmail,
   gameCancelledEmail,
+  gameRescheduledEmail,
   reviewStatusEmail,
 } from "@/lib/mail/templates";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -528,6 +531,53 @@ export async function cancelGameAction(
   };
 }
 
+export async function rescheduleGameAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "AUTH_REQUIRED" };
+
+  const gameId = String(formData.get("gameId") ?? "");
+  const slotId = String(formData.get("slotId") ?? "");
+  const slug = String(formData.get("slug") ?? "");
+
+  const result = await rescheduleGame(gameId, slotId, user.id, user.role === "admin");
+  if (!result.ok) return { ok: false, error: result.error };
+
+  revalidatePath(`/games/${slug}`);
+  revalidatePath("/games");
+  revalidatePath("/dashboard");
+
+  if (isSupabaseConfigured()) {
+    await notifyGameRescheduled(gameId, slug);
+  }
+
+  return {
+    ok: true,
+    message: `Game moved to ${formatDayShort(result.newStartsAt)}, ${formatTime(result.newStartsAt)}. Everyone already joined has been notified.`,
+  };
+}
+
+export async function optOutOfRescheduleAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "AUTH_REQUIRED" };
+
+  const gameId = String(formData.get("gameId") ?? "");
+  const slug = String(formData.get("slug") ?? "");
+
+  const result = await optOutOfReschedule(gameId, user.id);
+  if (!result.ok) return { ok: false, error: result.error };
+
+  revalidatePath(`/games/${slug}`);
+  revalidatePath("/games");
+  revalidatePath("/dashboard");
+  return { ok: true, message: "You're out — any payment has been refunded to your Tempo wallet." };
+}
+
 export async function removeGameParticipantAction(
   _prev: ActionState,
   formData: FormData,
@@ -799,6 +849,54 @@ async function notifyGameCancelled(gameId: string, slug: string) {
     }
   } catch (err) {
     console.error("[notifyGameCancelled] failed:", err);
+  }
+}
+
+/** Mirrors notifyGameCancelled above — emails every affected player (not
+ * the host) with the new time and the opt-out deadline, resolved from the
+ * game_reschedule_notices outbox so a second reschedule before the first
+ * batch sends still reflects the latest old/new times. */
+async function notifyGameRescheduled(gameId: string, slug: string) {
+  try {
+    const game = await getGameBySlug(slug);
+    if (!game || !game.rescheduleOptOutDeadline) return;
+
+    const admin = createAdminClient();
+    const { data: rows } = await admin
+      .from("game_reschedule_notices")
+      .select("id, user_id, old_starts_at, new_starts_at")
+      .eq("game_id", gameId)
+      .is("notified_at", null);
+
+    for (const row of rows ?? []) {
+      try {
+        const [{ data: authUser }, profile] = await Promise.all([
+          admin.auth.admin.getUserById(row.user_id),
+          getProfileById(row.user_id),
+        ]);
+        const email = authUser?.user?.email;
+        if (!email || !profile) continue;
+
+        const content = gameRescheduledEmail({
+          fullName: profile.fullName,
+          title: game.title,
+          venueName: gameVenueSummary(game).name,
+          slug,
+          oldKickoffISO: row.old_starts_at,
+          newKickoffISO: row.new_starts_at,
+          optOutDeadlineISO: game.rescheduleOptOutDeadline,
+        });
+        await sendMail({ to: email, ...content });
+        await admin
+          .from("game_reschedule_notices")
+          .update({ notified_at: new Date().toISOString() })
+          .eq("id", row.id);
+      } catch (err) {
+        console.error("[notifyGameRescheduled] failed for user", row.user_id, err);
+      }
+    }
+  } catch (err) {
+    console.error("[notifyGameRescheduled] failed:", err);
   }
 }
 
