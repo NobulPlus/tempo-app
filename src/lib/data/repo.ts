@@ -1538,6 +1538,108 @@ export async function cancelGame(
   return { ok: true, refundedKobo, refundedCount: toRefund.length };
 }
 
+export async function rescheduleGame(
+  gameId: string,
+  newSlotId: string,
+  userId: string,
+  isAdmin: boolean,
+): Promise<{ ok: true; newStartsAt: string } | { ok: false; error: string }> {
+  if (!demoMode()) {
+    const sb = await createClient();
+    const { data, error } = await sb.rpc("reschedule_game", {
+      p_game_id: gameId,
+      p_new_slot_id: newSlotId,
+    });
+    if (error) return { ok: false, error: error.message };
+    const game = camelize<Game>(data);
+    return { ok: true, newStartsAt: game.startsAt };
+  }
+
+  const s = store();
+  const game = s.games.find((g) => g.id === gameId);
+  if (!game) return { ok: false, error: "Game not found." };
+  if (game.hostId !== userId && !isAdmin) return { ok: false, error: "Not authorized." };
+  if (game.status !== "open" && game.status !== "locked") {
+    return { ok: false, error: "Game cannot be rescheduled." };
+  }
+  if (new Date(game.startsAt).getTime() <= Date.now()) {
+    return { ok: false, error: "Game has already started." };
+  }
+  if (game.isExistingSession) {
+    return { ok: false, error: "Existing sessions aren't tied to a Tempo slot and can't be rescheduled here." };
+  }
+
+  const newSlot = s.slots.find((x) => x.id === newSlotId);
+  if (!newSlot) return { ok: false, error: "Slot not found." };
+  if (newSlot.status !== "open") return { ok: false, error: "That slot is no longer available." };
+  if (newSlot.pitchId !== game.pitchId) return { ok: false, error: "The new slot must be at the same pitch." };
+  if (new Date(newSlot.startsAt).getTime() <= Date.now()) {
+    return { ok: false, error: "That time has already passed." };
+  }
+
+  const oldSlot = s.slots.find(
+    (x) => x.pitchId === game.pitchId && x.startsAt === game.startsAt && x.status === "booked",
+  );
+  if (oldSlot) oldSlot.status = "open";
+  newSlot.status = "booked";
+
+  const previousStartsAt = game.startsAt;
+  game.startsAt = newSlot.startsAt;
+  game.endsAt = newSlot.endsAt;
+  game.rescheduledFromStartsAt = previousStartsAt;
+  const sixHoursMs = 6 * 60 * 60 * 1000;
+  const dayMs = 24 * 60 * 60 * 1000;
+  game.rescheduleOptOutDeadline = new Date(
+    Math.max(
+      Date.now(),
+      Math.min(Date.now() + dayMs, new Date(newSlot.startsAt).getTime() - sixHoursMs),
+    ),
+  ).toISOString();
+  if (game.minimumDecisionStatus === "pending") {
+    game.minimumDecisionDeadline = new Date(
+      Math.max(Date.now(), new Date(newSlot.startsAt).getTime() - sixHoursMs),
+    ).toISOString();
+  }
+
+  // Demo mode has no real recipients and never calls notifyGameRescheduled
+  // (gated on isSupabaseConfigured()), so there's no outbox to maintain here.
+
+  return { ok: true, newStartsAt: newSlot.startsAt };
+}
+
+export async function optOutOfReschedule(
+  gameId: string,
+  userId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!demoMode()) {
+    const sb = await createClient();
+    const { error } = await sb.rpc("opt_out_of_rescheduled_game", { p_game_id: gameId });
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  }
+
+  const s = store();
+  const game = s.games.find((g) => g.id === gameId);
+  if (!game) return { ok: false, error: "Game not found." };
+  if (!game.rescheduleOptOutDeadline || new Date(game.rescheduleOptOutDeadline).getTime() < Date.now()) {
+    return { ok: false, error: "The opt-out window for this reschedule has passed." };
+  }
+
+  const row = s.participants.find((p) => p.gameId === gameId && p.userId === userId && p.status !== "withdrawn");
+  if (!row) return { ok: false, error: "Not a participant in this game." };
+  if (row.status !== "confirmed" && row.status !== "pending_payment") {
+    return { ok: false, error: "Not eligible to opt out." };
+  }
+
+  row.status = "withdrawn";
+  row.paymentDeadline = null;
+  demoRefundGameParticipant(userId, row.paidKobo, "game_refund");
+
+  demoPromoteNextWaitlisted(gameId);
+  demoRefreshGameMinimumStatus(gameId);
+  return { ok: true };
+}
+
 export async function decideGameMinimum(
   gameId: string,
   userId: string,
