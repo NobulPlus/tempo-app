@@ -958,6 +958,30 @@ export async function getGameById(id: string): Promise<GameFull | null> {
   return g ? hydrateGame(g) : null;
 }
 
+export interface GameReport {
+  game: GameFull;
+  transactions: WalletTransaction[];
+}
+
+/** Everything about one game worth revisiting later — roster, reschedule
+ * history (already on the game row) and the full money trail. Used by the
+ * host/admin-only /games/[slug]/report page. */
+export async function getGameReport(slug: string): Promise<GameReport | null> {
+  const game = await getGameBySlug(slug);
+  if (!game) return null;
+
+  if (demoMode()) return { game, transactions: [] };
+
+  const sb = await createClient();
+  const { data } = await sb
+    .from("wallet_transactions")
+    .select("*")
+    .eq("game_id", game.id)
+    .order("created_at", { ascending: true });
+
+  return { game, transactions: camelize<WalletTransaction[]>(data ?? []) };
+}
+
 export async function getGameCheckInCode(gameId: string, userId: string): Promise<string | null> {
   if (!demoMode()) {
     const sb = await createClient();
@@ -1776,6 +1800,39 @@ export async function settleGameHostReimbursement(
   s.wallets[game.hostId] = balance;
 
   return { ok: true, reimbursedKobo: due + earnings };
+}
+
+/** Lets the host of an off-platform game (no Tempo pitch booking, so no
+ * auto-computed cost) record what they actually paid the real-world venue.
+ * Feeds straight into settleGameHostReimbursement's existing profit math. */
+export async function setGameVenueCost(
+  gameId: string,
+  amountKobo: number,
+  userId: string,
+  isAdmin: boolean,
+): Promise<{ ok: true; game: Game } | { ok: false; error: string }> {
+  if (!demoMode()) {
+    const sb = await createClient();
+    const { data, error } = await sb.rpc("set_game_venue_cost", {
+      p_game_id: gameId,
+      p_amount_kobo: amountKobo,
+    });
+    if (error) return { ok: false, error: error.message };
+    return { ok: true, game: camelize<Game>(data) };
+  }
+
+  const s = store();
+  const game = s.games.find((g) => g.id === gameId);
+  if (!game) return { ok: false, error: "Game not found." };
+  if (game.hostId !== userId && !isAdmin) return { ok: false, error: "Not authorized." };
+  if (game.pitchId) {
+    return { ok: false, error: "This game is tied to a Tempo pitch booking, its cost is tracked automatically." };
+  }
+  if (amountKobo < 0 || amountKobo > 1_000_000_000) {
+    return { ok: false, error: "Enter a realistic amount." };
+  }
+  game.hostPitchCostKobo = amountKobo;
+  return { ok: true, game };
 }
 
 export type AttendanceEvent = "checked_in" | "late" | "no_show" | "flagged";

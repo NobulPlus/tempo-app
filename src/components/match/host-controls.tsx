@@ -1,7 +1,12 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { decideGameMinimumAction, settleGameHostReimbursementAction, type ActionState } from "@/app/actions";
+import {
+  decideGameMinimumAction,
+  settleGameHostReimbursementAction,
+  setGameVenueCostAction,
+  type ActionState,
+} from "@/app/actions";
 import { formatNaira } from "@/lib/format";
 import { ShieldIcon, CheckIcon, WalletIcon } from "@/components/icons";
 import { useActionToast } from "@/components/toast/use-action-toast";
@@ -108,6 +113,7 @@ export function HostReimbursementCard({
   hostReimbursedKobo,
   hostPitchCostKobo,
   hostEarningsKobo,
+  collectedKobo = 0,
   isOffPlatform = false,
 }: {
   gameId: string;
@@ -116,6 +122,7 @@ export function HostReimbursementCard({
   hostReimbursedKobo: number;
   hostPitchCostKobo?: number;
   hostEarningsKobo?: number;
+  collectedKobo?: number;
   isOffPlatform?: boolean;
 }) {
   const [state, action, pending] = useActionState(settleGameHostReimbursementAction, initial);
@@ -125,6 +132,11 @@ export function HostReimbursementCard({
   const earnings = hostEarningsKobo ?? 0;
   const remaining = Math.max(0, pitchCost - hostReimbursedKobo);
   const percent = pitchCost > 0 ? Math.min(100, Math.round((hostReimbursedKobo / pitchCost) * 100)) : 100;
+
+  const venueCost = hostPitchCostKobo ?? 0;
+  const profit = Math.max(0, collectedKobo - venueCost);
+  const projectedCommission = Math.round(profit * 0.25);
+  const projectedEarnings = profit - projectedCommission;
 
   return (
     <div className="card-t p-6">
@@ -144,6 +156,17 @@ export function HostReimbursementCard({
             <div className="h-full rounded-full bg-green transition-all" style={{ width: `${percent}%` }} />
           </div>
         </>
+      )}
+
+      {isOffPlatform && <VenueCostEditor gameId={gameId} slug={slug} hostPitchCostKobo={hostPitchCostKobo ?? 0} />}
+
+      {isOffPlatform && collectedKobo > 0 && (
+        <div className="mt-3 space-y-1 border-t border-glass-border pt-3 text-[12.5px]">
+          <Row label="Collected from players" value={formatNaira(collectedKobo)} />
+          <Row label="Paid to venue" value={`− ${formatNaira(venueCost)}`} />
+          <Row label="Tempo's share (25% of profit)" value={`− ${formatNaira(projectedCommission)}`} />
+          <Row label="Your profit" value={formatNaira(projectedEarnings)} bold />
+        </div>
       )}
 
       {remaining <= 0 && !isOffPlatform ? (
@@ -166,5 +189,57 @@ export function HostReimbursementCard({
         </form>
       )}
     </div>
+  );
+}
+
+function Row({ label, value, bold = false }: { label: string; value: string; bold?: boolean }) {
+  return (
+    <div className={`flex items-center justify-between ${bold ? "font-bold text-green" : "text-ink-soft"}`}>
+      <span>{label}</span>
+      <span className={bold ? "" : "font-semibold text-ink"}>{value}</span>
+    </div>
+  );
+}
+
+function VenueCostEditor({
+  gameId,
+  slug,
+  hostPitchCostKobo,
+}: {
+  gameId: string;
+  slug: string;
+  hostPitchCostKobo: number;
+}) {
+  const [state, action, pending] = useActionState(setGameVenueCostAction, initial);
+  useActionToast(state);
+
+  return (
+    <form action={action} className="mt-3 border-t border-glass-border pt-3">
+      <input type="hidden" name="gameId" value={gameId} />
+      <input type="hidden" name="slug" value={slug} />
+      <label htmlFor="amountNaira" className="block text-[12px] font-semibold uppercase tracking-[.6px] text-ink-muted">
+        Amount paid to venue
+      </label>
+      <div className="mt-1.5 flex gap-2">
+        <input
+          id="amountNaira"
+          name="amountNaira"
+          type="number"
+          min="0"
+          max="10000000"
+          step="1"
+          inputMode="numeric"
+          defaultValue={hostPitchCostKobo ? hostPitchCostKobo / 100 : ""}
+          placeholder="0"
+          className="input-t !py-2"
+        />
+        <button type="submit" disabled={pending} className="btn-t btn-ghost-t shrink-0 !px-3 !py-2 !text-[12px]">
+          {pending ? "Saving…" : "Save"}
+        </button>
+      </div>
+      <p className="mt-1.5 text-[11.5px] text-ink-muted">
+        What you actually paid this host-arranged venue — used to work out your real profit below.
+      </p>
+    </form>
   );
 }
