@@ -1883,6 +1883,7 @@ const hostSchema = z.object({
   venueName: z.string().min(2).max(120).optional(),
   venueArea: z.string().min(2).max(60).optional(),
   venueAddress: z.string().min(5).max(240).optional(),
+  venueCostNaira: z.coerce.number().int().min(0).max(10000000).optional(),
   startsAt: z.string().optional(),
   endsAt: z.string().optional(),
   activityType: z.string().refine((value) => ACTIVITY_VALUES.includes(value), "Choose a valid sport").optional(),
@@ -1913,6 +1914,7 @@ export async function createGameAction(
     venueName: formData.get("venueName") || undefined,
     venueArea: formData.get("venueArea") || undefined,
     venueAddress: formData.get("venueAddress") || undefined,
+    venueCostNaira: formData.get("venueCostNaira") || undefined,
     startsAt: formData.get("startsAt") || undefined,
     endsAt: formData.get("endsAt") || undefined,
     activityType: formData.get("activityType") || undefined,
@@ -1971,9 +1973,13 @@ export async function createGameAction(
       p_fill_broadcast_enabled: fillBroadcastEnabled,
     });
     if (error) return { ok: false, error: error.message };
+    const created = data as { id: string; slug: string };
+    if (v.venueCostNaira) {
+      await setGameVenueCost(created.id, Math.round(v.venueCostNaira * 100), user.id, false);
+    }
     revalidatePath("/games");
     revalidatePath("/dashboard");
-    redirect(`/games/${(data as { slug: string }).slug}`);
+    redirect(`/games/${created.slug}`);
   }
 
   if (isOffPlatform && !isSupabaseConfigured()) {
@@ -1988,6 +1994,7 @@ export async function createGameAction(
       status: "open", bibsProvided: Boolean(v.bibsProvided),
       offPlatformVenue: { name: v.venueName!, area: v.venueArea!, address: v.venueAddress! },
       hostPaidKobo: 0, hostReimbursedKobo: 0,
+      hostPitchCostKobo: v.venueCostNaira ? Math.round(v.venueCostNaira * 100) : 0,
       preconfirmedPlayerCount, activityType: v.activityType ?? "football",
       minimumDecisionDeadline: new Date(Math.max(Date.now(), new Date(v.startsAt!).getTime() - 6 * 60 * 60 * 1000)).toISOString(),
       minimumDecisionStatus: hostSeat + preconfirmedPlayerCount >= v.minimumToGuarantee ? "not_needed" : "pending",

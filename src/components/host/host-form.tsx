@@ -313,6 +313,26 @@ export function HostForm({
               </div>
 
               <div>
+                <label htmlFor="venueCostNaira" className="mb-1.5 block text-[13px] font-semibold text-ink-soft">
+                  Amount paid to the venue (optional)
+                </label>
+                <input
+                  id="venueCostNaira"
+                  name="venueCostNaira"
+                  type="number"
+                  min="0"
+                  max="10000000"
+                  step="1"
+                  inputMode="numeric"
+                  placeholder="0"
+                  className="w-full rounded-xl border border-white/12 bg-white/4 px-4 py-3.5 text-[15px] outline-none transition focus:border-green/50"
+                />
+                <p className="mt-1.5 text-[12px] text-ink-muted">
+                  If you&apos;ve already booked or paid this venue, enter it here — it&apos;s used to work out your real profit after Tempo&apos;s cut. You can also add or change this later.
+                </p>
+              </div>
+
+              <div>
                 <label htmlFor="activityType" className="mb-1.5 block text-[13px] font-semibold text-ink-soft">
                   Sport
                 </label>
