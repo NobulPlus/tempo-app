@@ -688,3 +688,9 @@ body {
   color: var(--color-ink-muted);
   margin-top: 10px;
 }
+
+@media print {
+  header, footer, .no-print { display: none !important; }
+  main { padding-top: 0 !important; }
+  body { background: #fff !important; color: #000 !important; }
+}

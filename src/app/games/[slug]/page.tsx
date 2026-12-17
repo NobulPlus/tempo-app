@@ -89,6 +89,10 @@ export default async function GamePage({
   );
   const refundKobo = refundable.reduce((sum, p) => sum + p.paidKobo, 0);
   const canHostCancel = state.filled * 100 < game.capacity * 80;
+  const collectedKobo = game.participants
+    .filter((p) => ["confirmed", "played", "no_show"].includes(p.status))
+    .reduce((sum, p) => sum + p.paidKobo, 0);
+  const canViewReport = isHost || user?.role === "admin";
   const canReschedule = isHost && !isCancelled && (game.status === "open" || game.status === "locked") && !game.isExistingSession && Boolean(game.pitchId);
   const rescheduleSlots = canReschedule ? await getSlotsForPitch(game.pitchId!, 21) : [];
   const canOptOutOfReschedule = Boolean(
@@ -368,8 +372,17 @@ export default async function GamePage({
                 hostReimbursedKobo={game.hostReimbursedKobo ?? 0}
                 hostPitchCostKobo={game.hostPitchCostKobo}
                 hostEarningsKobo={game.hostEarningsKobo}
+                collectedKobo={collectedKobo}
                 isOffPlatform={!game.pitch}
               />
+            )}
+            {canViewReport && (
+              <Link
+                href={`/games/${game.slug}/report`}
+                className="btn-t btn-ghost-t block w-full text-center !py-2.5 !text-[13px]"
+              >
+                Full session report
+              </Link>
             )}
 
             <div className="card-t p-6">

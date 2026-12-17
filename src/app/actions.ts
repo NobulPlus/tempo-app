@@ -17,6 +17,7 @@ import {
   addGameParticipants,
   decideGameMinimum,
   settleGameHostReimbursement,
+  setGameVenueCost,
   markGameAttendance,
   markBookingAttendance,
   createGameSlotTransferOffer,
@@ -684,6 +685,25 @@ export async function settleGameHostReimbursementAction(
         ? `${formatNaira(result.reimbursedKobo)} moved back to the host wallet.`
         : "No new host funds are due yet.",
   };
+}
+
+export async function setGameVenueCostAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "AUTH_REQUIRED" };
+
+  const gameId = String(formData.get("gameId") ?? "");
+  const slug = String(formData.get("slug") ?? "");
+  const amountNaira = Number(formData.get("amountNaira") ?? 0);
+  if (!Number.isFinite(amountNaira) || amountNaira < 0) {
+    return { ok: false, error: "Enter a valid amount." };
+  }
+
+  const result = await setGameVenueCost(gameId, Math.round(amountNaira * 100), user.id, user.role === "admin");
+  if (!result.ok) return { ok: false, error: result.error };
+
+  revalidatePath(`/games/${slug}`);
+  revalidatePath(`/games/${slug}/report`);
+  return { ok: true, message: `Venue cost set to ${formatNaira(Math.round(amountNaira * 100))}.` };
 }
 
 export async function markGameAttendanceAction(

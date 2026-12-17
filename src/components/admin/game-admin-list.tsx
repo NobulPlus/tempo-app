@@ -76,33 +76,38 @@ function GameAdminRow({ game, now }: { game: GameFull; now: number }) {
   const ended = now >= new Date(game.endsAt).getTime();
 
   return (
-    <Link href={`/games/${game.slug}`} className="card-t card-t-hover block p-3.5">
-      <div className="flex flex-wrap items-center gap-2">
-        {live && <span className="live-dot" />}
-        <span className="truncate text-[14px] font-semibold">{game.title}</span>
-        {game.squad && (
-          <span className="chip-t !border-purple/35 !bg-purple/12 !text-purple">
-            <GroupIcon size={11} />
-            {game.squad.name}
+    <div className="card-t card-t-hover flex items-center gap-3 p-3.5">
+      <Link href={`/games/${game.slug}`} className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          {live && <span className="live-dot" />}
+          <span className="truncate text-[14px] font-semibold">{game.title}</span>
+          {game.squad && (
+            <span className="chip-t !border-purple/35 !bg-purple/12 !text-purple">
+              <GroupIcon size={11} />
+              {game.squad.name}
+            </span>
+          )}
+          {ended && <span className="chip-t !text-ink-muted">Ended</span>}
+        </div>
+        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-ink-muted">
+          <span>Hosted by {game.host?.fullName ?? "Unknown"}</span>
+          <span className="flex items-center gap-1">
+            <PinIcon size={12} />
+            {venueName}
+            {venueArea ? ` · ${venueArea}` : ""}
           </span>
-        )}
-        {ended && <span className="chip-t !text-ink-muted">Ended</span>}
-      </div>
-      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-ink-muted">
-        <span>Hosted by {game.host?.fullName ?? "Unknown"}</span>
-        <span className="flex items-center gap-1">
-          <PinIcon size={12} />
-          {venueName}
-          {venueArea ? ` · ${venueArea}` : ""}
-        </span>
-        <span>
-          {formatRelativeDay(game.startsAt)} {formatTime(game.startsAt)}
-        </span>
-        <span>
-          {game.filled}/{game.capacity} filled
-        </span>
-        <span>{formatNaira(game.pricePerPlayerKobo)}/player</span>
-      </div>
-    </Link>
+          <span>
+            {formatRelativeDay(game.startsAt)} {formatTime(game.startsAt)}
+          </span>
+          <span>
+            {game.filled}/{game.capacity} filled
+          </span>
+          <span>{formatNaira(game.pricePerPlayerKobo)}/player</span>
+        </div>
+      </Link>
+      <Link href={`/games/${game.slug}/report`} className="btn-t btn-ghost-t shrink-0 !px-3 !py-2 !text-[12px]">
+        Report
+      </Link>
+    </div>
   );
 }
