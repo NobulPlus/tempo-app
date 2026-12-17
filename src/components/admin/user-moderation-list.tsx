@@ -1,13 +1,11 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { setUserSuspendedAction, setUserRoleAction, type ActionState } from "@/app/actions";
+import { useState } from "react";
+import Link from "next/link";
 import { BallIcon, SearchIcon, ShieldIcon, StarIcon } from "@/components/icons";
-import { Select } from "@/components/ui/select";
-import { useActionToast } from "@/components/toast/use-action-toast";
+import { UserRoleActions, ROLES } from "@/components/admin/user-role-actions";
 import type { PlayerProfile, UserRole } from "@/lib/types";
 
-const ROLES: UserRole[] = ["player", "host", "venue_owner", "admin"];
 const ROLE_FILTERS: (UserRole | "all")[] = ["all", ...ROLES];
 const SIGNAL_FILTERS = ["all", "watch", "suspended"] as const;
 
@@ -79,17 +77,7 @@ export function UserModerationList({ profiles }: { profiles: PlayerProfile[] }) 
   );
 }
 
-const initial: ActionState = {};
-
 function UserModerationRow({ profile }: { profile: PlayerProfile }) {
-  const [suspendState, suspendAction, suspendPending] = useActionState(
-    setUserSuspendedAction,
-    initial,
-  );
-  const [roleState, roleAction, rolePending] = useActionState(setUserRoleAction, initial);
-  useActionToast(suspendState);
-  useActionToast(roleState);
-
   return (
     <div className="card-t flex flex-wrap items-center gap-3 p-3.5">
       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-green/35 bg-green/10 text-[12px] font-bold">
@@ -98,7 +86,9 @@ function UserModerationRow({ profile }: { profile: PlayerProfile }) {
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="truncate text-[14px] font-semibold">{profile.fullName}</span>
+          <Link href={`/admin/users/${profile.id}`} className="truncate text-[14px] font-semibold hover:underline">
+            {profile.fullName}
+          </Link>
           <span className="chip-t !px-2 !py-1 !text-[11px]">{labelRole(profile.role)}</span>
           {profile.suspended && (
             <span className="chip-t !border-orange/35 !bg-orange/12 !text-orange">Suspended</span>
@@ -122,31 +112,11 @@ function UserModerationRow({ profile }: { profile: PlayerProfile }) {
         </div>
       </div>
 
-      <form action={roleAction} className="flex items-center gap-1.5">
-        <input type="hidden" name="userId" value={profile.id} />
-        <Select
-          name="role"
-          defaultValue={profile.role}
-          disabled={rolePending}
-          options={ROLES.map((r) => ({ value: r, label: r }))}
-          className="w-44"
-        />
-        <button type="submit" disabled={rolePending} className="btn-t btn-ghost-t !px-3 !py-2 !text-[12px]">
-          Save
-        </button>
-      </form>
+      <Link href={`/admin/users/${profile.id}`} className="btn-t btn-ghost-t !px-3 !py-2 !text-[12px]">
+        Full profile
+      </Link>
 
-      <form action={suspendAction}>
-        <input type="hidden" name="userId" value={profile.id} />
-        <input type="hidden" name="suspended" value={profile.suspended ? "false" : "true"} />
-        <button
-          type="submit"
-          disabled={suspendPending}
-          className={`btn-t !px-3 !py-2 !text-[12px] ${profile.suspended ? "btn-green-t" : "btn-ghost-t"}`}
-        >
-          {suspendPending ? "Working…" : profile.suspended ? "Unsuspend" : "Suspend"}
-        </button>
-      </form>
+      <UserRoleActions profile={profile} />
     </div>
   );
 }

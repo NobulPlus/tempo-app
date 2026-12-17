@@ -120,7 +120,7 @@ export function FinanceBoard({
   );
 }
 
-const TXN_LABELS: Record<WalletTransactionAdminRow["type"], string> = {
+export const TXN_LABELS: Record<WalletTransactionAdminRow["type"], string> = {
   topup: "Top-up",
   booking_payment: "Booking payment",
   cancellation_credit: "Cancellation credit",
