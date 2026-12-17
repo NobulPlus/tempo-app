@@ -2748,6 +2748,59 @@ export async function getGamesForUser(userId: string): Promise<GameFull[]> {
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 }
 
+export interface UserAdminDetail {
+  profile: PlayerProfile;
+  walletBalanceKobo: number;
+  walletTransactions: WalletTransaction[];
+  hostPayout: HostPayoutOverview;
+  venues: { venue: Venue; payout: VenuePayoutOverview }[];
+  identity: IdentityVerification | null;
+  identityDocumentUrl: string | null;
+  games: GameFull[];
+}
+
+/** One-stop admin view of everything known about a user — profile, wallet,
+ * host/venue bank details and payout history, identity doc, and games —
+ * so moderation doesn't require hopping between /admin/users, /admin/finance
+ * and /admin/identity to piece a person's picture together. */
+export async function getUserAdminDetail(userId: string): Promise<UserAdminDetail | null> {
+  const profile = await getProfileById(userId);
+  if (!profile) return null;
+
+  if (demoMode()) {
+    return {
+      profile,
+      walletBalanceKobo: 0,
+      walletTransactions: [],
+      hostPayout: { bankAccount: null, requests: [], withdrawableKobo: 0 },
+      venues: [],
+      identity: null,
+      identityDocumentUrl: null,
+      games: await getGamesForUser(userId),
+    };
+  }
+
+  const sb = await createClient();
+  const [walletBalanceKobo, walletTransactions, hostPayout, identity, games, { data: ownedVenueRows }] =
+    await Promise.all([
+      getWalletBalance(userId),
+      getWalletTransactions(userId, 50),
+      getHostPayoutOverview(userId),
+      getIdentityVerification(userId),
+      getGamesForUser(userId),
+      sb.from("venues").select(VENUE_SELECT).eq("owner_id", userId),
+    ]);
+
+  const identityDocumentUrl = identity ? await getIdentityDocumentUrl(identity.documentPath) : null;
+
+  const ownedVenues = (ownedVenueRows ?? []).map(mapVenueRow);
+  const venues = await Promise.all(
+    ownedVenues.map(async (venue) => ({ venue, payout: await getVenuePayoutOverview(venue.id) })),
+  );
+
+  return { profile, walletBalanceKobo, walletTransactions, hostPayout, venues, identity, identityDocumentUrl, games };
+}
+
 /* -------------------------------------------------- rewards & tiers ---- */
 
 export async function getPlayerPointsSummary(userId: string): Promise<PlayerPointsSummary> {
