@@ -12,7 +12,7 @@ import { formatNaira } from "@/lib/format";
 import { standings, fillHeat, type Tournament, type TournamentCommand } from "@/lib/tournaments/model";
 
 const time = (value: string) => new Date(value).toLocaleString("en-GB", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" });
-export function TournamentBoard({ tournament: t, host, staff, unlocked, userId }: { tournament: Tournament; host: boolean; staff: boolean; unlocked: boolean; userId?: string }) {
+export function TournamentBoard({ tournament: t, host, staff, unlocked, userId, isAdmin }: { tournament: Tournament; host: boolean; staff: boolean; unlocked: boolean; userId?: string; isAdmin?: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState("");
@@ -71,7 +71,7 @@ export function TournamentBoard({ tournament: t, host, staff, unlocked, userId }
     })}><h2 className="text-xl font-bold">Private registration</h2><label className="field-t block">Organiser’s access code<input name="code" type="password" required maxLength={100} /></label><button className="btn-t btn-green-t" disabled={pending}>Unlock teams</button></form> : <>
       {userId && !mine && t.teamInvites.filter(i => i.userId === userId).map(invite => {
         const reserved = t.teamReserves.some(r => r.teamId === invite.teamId);
-        const willCharge = !reserved && t.priceKobo > 0;
+        const willCharge = !reserved && t.priceKobo > 0 && !t.teams.find(team => team.id === invite.teamId)?.freeEntry;
         return <section key={invite.teamId} className="card-t glow-brand animate-rise mt-6 border-green/40 p-6">
           <h2 className="text-xl font-bold">You’re invited to join {name(invite.teamId)}</h2>
           <p className="mt-2 text-ink-soft">A captain or the organiser added you to this team. {willCharge ? `Accepting charges ${formatNaira(t.priceKobo)} from your wallet.` : "Your spot is already paid for — accepting is free."} Decline if this isn’t for you.</p>
@@ -94,9 +94,9 @@ export function TournamentBoard({ tournament: t, host, staff, unlocked, userId }
       </Reveal>
       {mine && <Reveal as="section" className="card-t mt-6 p-6"><h2 className="text-xl font-bold">Your place · {name(mine.teamId)}</h2>
         {mine.removedReason ? <p className="mt-3 text-orange">Removed: {mine.removedReason}. Any payment was returned to the original payer’s wallet.</p> : <>
-          <p className="my-3">{mine.paid ? "Payment complete" : "Payment required"}{mine.checkedInAt ? ` · Checked in ${time(mine.checkedInAt)} WAT` : ""}</p>
+          <p className="my-3">{mine.waived ? "Free entry — no payment needed" : mine.paid ? "Payment complete" : "Payment required"}{mine.checkedInAt ? ` · Checked in ${time(mine.checkedInAt)} WAT` : ""}</p>
           {registration && <div className="flex flex-wrap gap-3">{!mine.paid && <button className="btn-t btn-green-t" disabled={pending} onClick={() => run({ kind: "pay", team: false })}>Pay {formatNaira(t.priceKobo)} for myself</button>}
-            {myTeamOwed > 0 && <button className="btn-t btn-ghost-t" disabled={pending} onClick={() => run({ kind: "pay", team: true })}>Pay for team · {formatNaira(myTeamOwed * t.priceKobo)}</button>}
+            {myTeamOwed > 0 && !t.teams.find(team => team.id === mine.teamId)?.freeEntry && <button className="btn-t btn-ghost-t" disabled={pending} onClick={() => run({ kind: "pay", team: true })}>Pay for team · {formatNaira(myTeamOwed * t.priceKobo)}</button>}
             <Link href={`/tournaments/${t.id}/payment`} className="btn-t btn-ghost-t">Add payment credit</Link>
             <button className="btn-t btn-ghost-t text-orange" disabled={pending} onClick={() => { if (confirm("Leave this tournament? Any payment returns to whoever paid for your slot, and you cannot rejoin afterwards — contact the organiser if you change your mind.")) run({ kind: "leave" }); }}>Leave tournament</button></div>}
           {mine.ticket && <div className="animate-rise mt-4 max-w-xs"><CheckInQr code={mine.ticket} label="Your tournament entry" /></div>}
@@ -116,7 +116,7 @@ export function TournamentBoard({ tournament: t, host, staff, unlocked, userId }
           {t.status === "completed" && !t.settled && <button className="btn-t btn-green-t" disabled={pending} onClick={() => run({ kind: "settle" })}>Settle earnings after event</button>}
           {!t.settled && ["registration", "live"].includes(t.status) && <button className="btn-t btn-ghost-t" disabled={pending} onClick={() => { if (confirm("Cancel this tournament and refund all player payments to their original payers?")) run({ kind: "cancel" }); }}>Cancel and refund everyone</button>}
         </div>
-        <div><div className="mb-1.5 flex justify-between text-[12px] text-ink-muted"><span>{active.filter(e => e.paid).length} paid{t.teamReserves.length ? ` · ${t.teamReserves.length} reserved` : ""} · {active.filter(e => e.checkedInAt).length} checked in</span><span className="tabular-nums">{formatNaira((active.filter(e => e.paid && !e.offlinePaid).length + t.teamReserves.length) * t.priceKobo)} collected in-app{t.settled ? " · settled to wallet" : ""}</span></div><FillBar percent={active.length ? Math.round((active.filter(e => e.paid).length / active.length) * 100) : 0} heat={fillHeat(active.filter(e => e.paid).length, Math.max(1, active.length))} /></div>
+        <div><div className="mb-1.5 flex justify-between text-[12px] text-ink-muted"><span>{active.filter(e => e.paid).length} paid{t.teamReserves.length ? ` · ${t.teamReserves.length} reserved` : ""} · {active.filter(e => e.checkedInAt).length} checked in</span><span className="tabular-nums">{formatNaira((active.filter(e => e.paid && !e.offlinePaid && !e.waived).length + t.teamReserves.length) * t.priceKobo)} collected in-app{t.settled ? " · settled to wallet" : ""}</span></div><FillBar percent={active.length ? Math.round((active.filter(e => e.paid).length / active.length) * 100) : 0} heat={fillHeat(active.filter(e => e.paid).length, Math.max(1, active.length))} /></div>
         <details><summary className="cursor-pointer font-bold">Assign check-in staff</summary><p className="mt-3 text-sm text-ink-soft">Staff can scan tickets but cannot manage teams, results or payments. Share this tournament link with them.</p><form className="mt-3 flex flex-wrap items-end gap-3" action={data => updateStaff(String(data.get("handle")), false)}><label className="field-t">Tempo handle<input name="handle" required maxLength={40} placeholder="@handle" /></label><button disabled={pending} className="btn-t btn-ghost-t">Add staff</button></form><ul className="mt-3 space-y-2">{t.checkInStaff?.map(person => <li key={person.userId}>@{person.handle} <button disabled={pending} className="ml-3 text-orange" onClick={() => updateStaff(person.handle, true)}>Remove access</button></li>)}</ul></details>
         {t.status !== "cancelled" && <details><summary className="cursor-pointer font-bold">Player check-in</summary><div className="mt-3 max-w-md"><CheckInScanner disabled={pending} onCode={code => run({ kind: "checkin", code })} /><form className="mt-3 flex gap-3" action={data => run({ kind: "checkin", code: String(data.get("code")) })}><label className="field-t min-w-0 flex-1">Ticket code<input name="code" required /></label><button className="btn-t btn-green-t" disabled={pending}>Check in</button></form></div></details>}
       </Reveal>}
@@ -132,8 +132,10 @@ export function TournamentBoard({ tournament: t, host, staff, unlocked, userId }
             <div className="flex justify-between gap-3"><h3 className="text-xl font-bold">{team.name}</h3><span className="tabular-nums text-ink-soft">{members.length}/{t.teamSize}</span></div>
             <div className="mt-2"><FillBar percent={Math.round((members.length / t.teamSize) * 100)} heat={fillHeat(members.length, t.teamSize)} /></div>
             <p className="mt-2 text-sm text-ink-soft">{t.format === "groups_knockout" ? `Group ${team.group} · ` : ""}{members.filter(e => e.checkedInAt).length}/{members.length} checked in</p>
-            {reserved > 0 && <p className="mt-1 text-sm text-green">{reserved} spot{reserved > 1 ? "s" : ""} already paid for — free to join</p>}
-            <ul className="mt-4 space-y-3">{members.map(e => <li key={e.userId} className="border-t border-glass-border pt-3"><div className="flex flex-wrap justify-between gap-2"><span>{e.name}{team.captainId === e.userId ? " · Captain" : ""}</span><span className="text-sm text-ink-soft">{e.checkedInAt ? "Checked in" : e.paid ? (e.offlinePaid ? "Paid (offline)" : "Paid") : "Unpaid"}</span></div>
+            {team.freeEntry && <p className="mt-1 text-sm text-green">Free entry — nobody on this team pays</p>}
+            {!team.freeEntry && reserved > 0 && <p className="mt-1 text-sm text-green">{reserved} spot{reserved > 1 ? "s" : ""} already paid for — free to join</p>}
+            {(host || isAdmin) && !t.settled && <button className="btn-t btn-ghost-t mt-3 !py-1.5 !text-[12.5px]" disabled={pending} onClick={() => { if (!team.freeEntry && !confirm(`Make ${team.name} free to join? This refunds anyone already paid on this team.`)) return; run({ kind: "set_team_free", teamId: team.id, free: !team.freeEntry }); }}>{team.freeEntry ? "Remove free entry" : "Mark team free"}</button>}
+            <ul className="mt-4 space-y-3">{members.map(e => <li key={e.userId} className="border-t border-glass-border pt-3"><div className="flex flex-wrap justify-between gap-2"><span>{e.name}{team.captainId === e.userId ? " · Captain" : ""}</span><span className="text-sm text-ink-soft">{e.checkedInAt ? "Checked in" : e.paid ? (e.offlinePaid ? "Paid (offline)" : e.waived ? "Free" : "Paid") : "Unpaid"}</span></div>
               {host && registration && team.captainId !== e.userId && <button className="mt-2 text-sm text-green" disabled={pending} onClick={() => run({ kind: "captain", teamId: team.id, userId: e.userId })}>Assign captain</button>}
               {(host || captain) && registration && <details className="mt-2 text-sm"><summary className="cursor-pointer text-orange">Remove player</summary><form className="mt-2 space-y-2" action={data => run({ kind: "remove", userId: e.userId, reason: String(data.get("reason")) })}><label className="field-t block">Reason (shown to player)<input name="reason" required minLength={5} maxLength={500} /></label><p>Any payment returns to the original payer. This player cannot rejoin this tournament.</p><button className="btn-t btn-ghost-t" disabled={pending}>Remove and refund</button></form></details>}
             </li>)}
@@ -144,7 +146,7 @@ export function TournamentBoard({ tournament: t, host, staff, unlocked, userId }
               <button className="btn-t btn-ghost-t mt-2" disabled={pending} onClick={() => { if (confirm(`Remove ${team.name} and refund everyone on it?`)) run({ kind: "remove_team", teamId: team.id }); }}>Remove team and refund</button>
             </details>}
             {userId && !mine && registration && <button className="btn-t btn-green-t mt-4" disabled={pending || members.length >= t.teamSize} onClick={() => run({ kind: "join", teamId: team.id })}>
-              {members.length >= t.teamSize ? "Team full" : reserved > 0 || t.priceKobo === 0 ? "Join team" : `Join & pay ${formatNaira(t.priceKobo)}`}
+              {members.length >= t.teamSize ? "Team full" : reserved > 0 || t.priceKobo === 0 || team.freeEntry ? "Join team" : `Join & pay ${formatNaira(t.priceKobo)}`}
             </button>}
           </Reveal>;
         })}</div>

@@ -8,12 +8,18 @@ export function fillHeat(filled: number, capacity: number): MatchHeat {
   if (percent >= 45) return "warm";
   return "cold";
 }
-export interface TournamentTeam { id: string; name: string; captainId?: string; group: number }
+/** `freeEntry` teams don't charge members to join — set by the organiser or an
+    admin via the `set_team_free` command. Toggling it on refunds anyone already
+    paid on that team; toggling it off never retroactively charges past joiners. */
+export interface TournamentTeam { id: string; name: string; captainId?: string; group: number; freeEntry?: boolean }
 export interface TournamentEntry {
   userId: string; name: string; teamId: string; paid: boolean; payerId?: string;
   /** Organiser vouched this player already paid them outside the app (cash, bank transfer).
       No wallet transfer backs this, so refunds and settlement must never touch it. */
   offlinePaid?: boolean;
+  /** Joined (or was refunded into) a free-entry team — paid is true but no wallet
+      transfer backs it, so settlement must exclude this from organiser earnings. */
+  waived?: boolean;
   ticket?: string; checkedInAt?: string; removedReason?: string;
 }
 export interface TournamentInvite { teamId: string; userId: string; name: string; invitedBy: string }
@@ -67,7 +73,7 @@ export function projectTournament(t: Tournament, userId?: string, isAdmin = fals
     teamInvites: unlocked ? t.teamInvites.filter(i => host || isAdmin || i.userId === userId
       || t.teams.some(team => team.id === i.teamId && team.captainId === userId)) : [],
     teamReserves: unlocked ? t.teamReserves : [] };
-  return { tournament: safe, unlocked, host, staff, userId };
+  return { tournament: safe, unlocked, host, staff, userId, isAdmin };
 }
 export type TournamentCommand =
   | { kind: "tiebreak"; order: string[]; reason: string }
@@ -79,6 +85,7 @@ export type TournamentCommand =
   | { kind: "pay"; team: boolean }
   | { kind: "host_add"; teamId: string; userId: string; name: string }
   | { kind: "remove_team"; teamId: string }
+  | { kind: "set_team_free"; teamId: string; free: boolean }
   | { kind: "start" } | { kind: "advance" } | { kind: "cancel" } | { kind: "settle" }
   | { kind: "result"; matchId: string; home: number; away: number; winner?: string }
   | { kind: "schedule"; matchId: string; startsAt: string; court: string }

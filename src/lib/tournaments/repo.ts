@@ -82,7 +82,7 @@ export async function mutateTournament(id: string, input: unknown) {
   if (!parsed.success) throw new Error(parsed.error.issues[0].message);
   const row = await read(id);
   if (!row) throw new Error("Tournament not found.");
-  const { tournament, transfers } = applyCommand(row.state, user, parsed.data);
+  const { tournament, transfers } = applyCommand(row.state, user, parsed.data, new Date(), user.role === "admin");
   const debitKobo = -transfers
     .filter((t) => t.userId === user.id && t.amount < 0)
     .reduce((sum, t) => sum + t.amount, 0);
