@@ -25,7 +25,7 @@ function league(t: Tournament, ids: string[], maxRounds?: number) {
     rotation.splice(1, 0, rotation.pop()!);
   }
 }
-export function applyCommand(original: Tournament, actor: { id: string; fullName: string }, command: TournamentCommand, now = new Date()) {
+export function applyCommand(original: Tournament, actor: { id: string; fullName: string }, command: TournamentCommand, now = new Date(), isAdmin = false) {
   const t = structuredClone(original);
   const transfers: Transfer[] = [];
   const host = actor.id === t.organizerId;
@@ -63,13 +63,14 @@ export function applyCommand(original: Tournament, actor: { id: string; fullName
       registration();
       assert(t.visibility === "public" || host || t.unlockedUsers.includes(actor.id), "Enter the private access code first.");
       assert(!t.entries.some(e => e.userId === actor.id), "You already joined or were removed. Contact the organiser.");
-      assert(t.teams.some(team => team.id === command.teamId), "Team not found.");
+      const team = t.teams.find(team => team.id === command.teamId);
+      assert(team, "Team not found.");
       assert(active.filter(e => e.teamId === command.teamId).length < t.teamSize, "This team is full.");
       const reserveIndex = t.teamReserves.findIndex(r => r.teamId === command.teamId);
       const reserve = reserveIndex >= 0 ? t.teamReserves.splice(reserveIndex, 1)[0] : undefined;
-      if (t.priceKobo > 0 && !reserve) transfers.push({ userId: actor.id, amount: -t.priceKobo, type: "tournament_payment" });
+      if (t.priceKobo > 0 && !reserve && !team.freeEntry) transfers.push({ userId: actor.id, amount: -t.priceKobo, type: "tournament_payment" });
       t.entries.push({ userId: actor.id, name: actor.fullName, teamId: command.teamId, paid: true,
-        payerId: reserve?.payerId ?? actor.id, ticket: randomUUID() }); break;
+        payerId: team.freeEntry ? undefined : (reserve?.payerId ?? actor.id), ticket: randomUUID(), waived: team.freeEntry || undefined }); break;
     }
     case "captain": {
       hostOnly(); registration();
@@ -107,6 +108,7 @@ export function applyCommand(original: Tournament, actor: { id: string; fullName
       // "Pay for team" tops the roster up to teamSize: it clears any (legacy) unpaid
       // members first, then prepays whatever's left as reserves for future joiners.
       const teamId = mine.teamId;
+      assert(!t.teams.find(team => team.id === teamId)?.freeEntry, "This team is marked free to join — no payment is needed.");
       const unpaid = active.filter(e => e.teamId === teamId && !e.paid);
       const reserved = t.teamReserves.filter(r => r.teamId === teamId).length;
       const openSlots = Math.max(0, t.teamSize - active.filter(e => e.teamId === teamId).length - reserved);
@@ -134,6 +136,22 @@ export function applyCommand(original: Tournament, actor: { id: string; fullName
       t.teamReserves = t.teamReserves.filter(r => r.teamId !== command.teamId);
       t.teamInvites = t.teamInvites.filter(i => i.teamId !== command.teamId);
       t.teams = t.teams.filter(team => team.id !== command.teamId);
+      break;
+    }
+    case "set_team_free": {
+      assert(host || isAdmin, "Only the organiser or an admin can do this.");
+      assert(!t.settled, "This tournament is already settled.");
+      const team = t.teams.find(team => team.id === command.teamId);
+      assert(team, "Team not found.");
+      if (command.free) {
+        for (const e of active.filter(e => e.teamId === team.id)) {
+          if (e.paid && e.payerId && t.priceKobo) transfers.push({ userId: e.payerId, amount: t.priceKobo, type: "tournament_refund" });
+          e.paid = true; e.waived = true; delete e.payerId;
+        }
+        for (const r of t.teamReserves) if (r.teamId === team.id && t.priceKobo) transfers.push({ userId: r.payerId, amount: t.priceKobo, type: "tournament_refund" });
+        t.teamReserves = t.teamReserves.filter(r => r.teamId !== team.id);
+      }
+      team.freeEntry = command.free;
       break;
     }
     case "start": {
@@ -223,11 +241,12 @@ export function applyCommand(original: Tournament, actor: { id: string; fullName
       assert(invite, "Invite not found or already resolved.");
       assert(!t.entries.some(e => e.userId === actor.id), "You already joined or were removed. Contact the organiser.");
       assert(active.filter(e => e.teamId === command.teamId).length < t.teamSize, "This team is full.");
+      const invitedTeam = t.teams.find(team => team.id === command.teamId)!;
       const reserveIndex = t.teamReserves.findIndex(r => r.teamId === command.teamId);
       const reserve = reserveIndex >= 0 ? t.teamReserves.splice(reserveIndex, 1)[0] : undefined;
-      if (t.priceKobo > 0 && !reserve) transfers.push({ userId: actor.id, amount: -t.priceKobo, type: "tournament_payment" });
+      if (t.priceKobo > 0 && !reserve && !invitedTeam.freeEntry) transfers.push({ userId: actor.id, amount: -t.priceKobo, type: "tournament_payment" });
       t.entries.push({ userId: actor.id, name: invite.name, teamId: command.teamId, paid: true,
-        payerId: reserve?.payerId ?? actor.id, ticket: randomUUID() });
+        payerId: invitedTeam.freeEntry ? undefined : (reserve?.payerId ?? actor.id), ticket: randomUUID(), waived: invitedTeam.freeEntry || undefined });
       t.teamInvites = t.teamInvites.filter(i => i !== invite);
       break;
     }
@@ -263,7 +282,7 @@ export function applyCommand(original: Tournament, actor: { id: string; fullName
     }
     case "settle": {
       hostOnly(); assert(t.status === "completed" && now >= new Date(t.endsAt) && !t.settled, "Settle once, after the completed event ends.");
-      const amount = active.filter(e => e.paid && !e.offlinePaid).length * t.priceKobo;
+      const amount = active.filter(e => e.paid && !e.offlinePaid && !e.waived).length * t.priceKobo;
       if (amount) transfers.push({ userId: t.organizerId, amount, type: "tournament_earnings" });
       t.settled = true; break;
     }

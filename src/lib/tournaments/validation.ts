@@ -33,6 +33,7 @@ export const commandSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("leave") }),
   z.object({ kind: z.literal("pay"), team: z.boolean() }),
   z.object({ kind: z.literal("remove_team"), teamId: uuid }),
+  z.object({ kind: z.literal("set_team_free"), teamId: uuid, free: z.boolean() }),
   z.object({ kind: z.literal("start") }), z.object({ kind: z.literal("advance") }),
   z.object({ kind: z.literal("cancel") }), z.object({ kind: z.literal("settle") }),
   z.object({ kind: z.literal("result"), matchId: uuid, home: score, away: score, winner: uuid.optional() }),
