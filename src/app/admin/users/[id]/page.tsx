@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getUserAdminDetail, gameVenueSummary } from "@/lib/data/repo";
 import { UserRoleActions } from "@/components/admin/user-role-actions";
+import { MessagePlayerButton } from "@/components/dm/message-player-button";
 import { TXN_LABELS } from "@/components/admin/finance-board";
 import { WalletIcon, ShieldIcon, DocumentIcon } from "@/components/icons";
 import { formatNaira, formatDayShort, formatTime } from "@/lib/format";
@@ -56,7 +57,10 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
             <span className="capitalize">{profile.hostTier} host tier</span>
           </div>
         </div>
-        <UserRoleActions profile={profile} />
+        <div className="flex shrink-0 flex-col items-stretch gap-2">
+          <UserRoleActions profile={profile} />
+          <MessagePlayerButton otherUserId={profile.id} />
+        </div>
       </div>
 
       {/* ---------------------------------------------------------- wallet & payouts */}
