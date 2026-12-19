@@ -4,7 +4,8 @@ import { listProfiles } from "@/lib/data/repo";
 import { PunctualityRing, TraitRadar } from "@/components/player/player-card";
 import { FlameIcon, StarIcon, ShieldIcon } from "@/components/icons";
 
-export const dynamic = "force-dynamic";
+// No cookies/searchParams here — safe to cache.
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Players",

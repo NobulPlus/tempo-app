@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { getMatchState } from "@/lib/match";
 import { formatRelativeDay, formatTime, GAME_JOIN_MARKUP_KOBO } from "@/lib/format";
-import { formatMoney } from "@/lib/currency";
-import { getDisplayCurrency } from "@/lib/session";
 import { PinIcon, ClockIcon, StarIcon, BallDetailedIcon } from "@/components/icons";
 import { Countdown, FillBar, HeatPill, GuaranteePill, SpotPips } from "./match-day";
+import { PriceTag } from "./price-tag";
 import type { GameFull } from "@/lib/data/repo";
-import { gameVenueSummary, getFxRates } from "@/lib/data/repo";
+import { gameVenueSummary } from "@/lib/data/repo";
 import { ACTIVITY_OPTIONS, venueOptionLabel } from "@/lib/venue-options";
 
 const LEVEL_STYLE: Record<string, string> = {
@@ -15,7 +14,7 @@ const LEVEL_STYLE: Record<string, string> = {
   competitive: "!border-purple/35 !bg-purple/14 !text-purple",
 };
 
-export async function GameCard({ game }: { game: GameFull }) {
+export function GameCard({ game }: { game: GameFull }) {
   const state = getMatchState(game);
   const venue = gameVenueSummary(game);
   const basePriceKobo = game.effectivePricePerPlayerKobo ?? game.pricePerPlayerKobo;
@@ -25,8 +24,6 @@ export async function GameCard({ game }: { game: GameFull }) {
   // never advertises a lower number than what Join leads to.
   const priceKobo = basePriceKobo > 0 ? basePriceKobo + GAME_JOIN_MARKUP_KOBO : 0;
   const originalPriceKobo = game.pricePerPlayerKobo > 0 ? game.pricePerPlayerKobo + GAME_JOIN_MARKUP_KOBO : 0;
-  const [currency, rates] = await Promise.all([getDisplayCurrency(), getFxRates()]);
-  const money = (kobo: number) => formatMoney(kobo, currency, rates);
 
   return (
     <article className="card-t card-t-hover relative flex flex-col overflow-hidden p-5">
@@ -98,10 +95,12 @@ export async function GameCard({ game }: { game: GameFull }) {
         <div className="text-right leading-tight">
           <div className="text-[11px] uppercase tracking-wide text-ink-muted">per player</div>
           {discounted && (
-            <div className="text-[12px] text-ink-muted line-through">{money(originalPriceKobo)}</div>
+            <div className="text-[12px] text-ink-muted line-through">
+              <PriceTag kobo={originalPriceKobo} />
+            </div>
           )}
           <div className={`text-[17px] font-bold ${discounted ? "text-orange" : ""}`}>
-            {priceKobo === 0 ? "Free" : money(priceKobo)}
+            {priceKobo === 0 ? "Free" : <PriceTag kobo={priceKobo} />}
           </div>
         </div>
       </div>
@@ -118,19 +117,22 @@ export async function GameCard({ game }: { game: GameFull }) {
             ? "Join waitlist"
             : priceKobo === 0
               ? "Join game — free"
-              : `Join game — ${money(priceKobo)}`}
+              : (
+                <>
+                  Join game — <PriceTag kobo={priceKobo} />
+                </>
+              )}
       </Link>
     </article>
   );
 }
 
 /** Compact variant for the homepage "kicking off soon" rail. */
-export async function GameCardMini({ game }: { game: GameFull }) {
+export function GameCardMini({ game }: { game: GameFull }) {
   const state = getMatchState(game);
   const venue = gameVenueSummary(game);
   const basePriceKobo = game.effectivePricePerPlayerKobo ?? game.pricePerPlayerKobo;
   const priceKobo = basePriceKobo > 0 ? basePriceKobo + GAME_JOIN_MARKUP_KOBO : 0;
-  const [currency, rates] = await Promise.all([getDisplayCurrency(), getFxRates()]);
   return (
     <Link
       href={`/games/${game.slug}`}
@@ -153,7 +155,9 @@ export async function GameCardMini({ game }: { game: GameFull }) {
       </div>
       <div className="relative mt-2 flex items-center justify-between text-[12.5px]">
         <span className="text-ink-soft">{state.label}</span>
-        <span className="font-semibold">{formatMoney(priceKobo, currency, rates, { compact: true })}</span>
+        <span className="font-semibold">
+          <PriceTag kobo={priceKobo} compact />
+        </span>
       </div>
     </Link>
   );
