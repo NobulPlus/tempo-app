@@ -4,7 +4,8 @@ import { fillHeat } from "@/lib/tournaments/model";
 import { formatNaira } from "@/lib/format";
 import { Reveal } from "@/components/ui/reveal";
 import { GroupIcon } from "@/components/icons";
-export const dynamic = "force-dynamic";
+// No cookies/searchParams here — safe to cache.
+export const revalidate = 60;
 export const metadata = { title: "Tournaments" };
 export default async function TournamentsPage() {
   const tournaments = await listTournaments();

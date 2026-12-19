@@ -1,9 +1,9 @@
 "use client";
 
 import { createContext, useContext, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { formatMoney, type DisplayCurrency, type FxRates } from "@/lib/currency";
 import { setDisplayCurrencyAction } from "@/app/actions";
+import { useSession } from "@/components/session-provider";
 
 interface CurrencyContextValue {
   currency: DisplayCurrency;
@@ -14,29 +14,25 @@ interface CurrencyContextValue {
 
 const CurrencyContext = createContext<CurrencyContextValue | null>(null);
 
-export function CurrencyProvider({
-  initialCurrency,
-  rates,
-  children,
-}: {
-  initialCurrency: DisplayCurrency;
-  rates: FxRates;
-  children: React.ReactNode;
-}) {
-  const router = useRouter();
-  const [currency, setCurrencyState] = useState(initialCurrency);
+export function CurrencyProvider({ children }: { children: React.ReactNode }) {
+  const session = useSession();
+  // Session loads async (see SessionProvider) with an NGN default until it
+  // resolves. Once the user picks a currency in this tab, that overrides
+  // whatever the session reports, even across its background refreshes.
+  const [override, setOverride] = useState<DisplayCurrency | null>(null);
+  const currency = override ?? session.displayCurrency;
 
   const value = useMemo<CurrencyContextValue>(
     () => ({
       currency,
-      rates,
-      formatMoney: (kobo, opts) => formatMoney(kobo, currency, rates, opts),
+      rates: session.fxRates,
+      formatMoney: (kobo, opts) => formatMoney(kobo, currency, session.fxRates, opts),
       setCurrency: (next) => {
-        setCurrencyState(next);
-        void setDisplayCurrencyAction(next).then(() => router.refresh());
+        setOverride(next);
+        void setDisplayCurrencyAction(next);
       },
     }),
-    [currency, rates, router],
+    [currency, session.fxRates],
   );
 
   return <CurrencyContext.Provider value={value}>{children}</CurrencyContext.Provider>;

@@ -20,8 +20,7 @@ import { NotificationBell } from "./notification-bell";
 import { AccountMenu } from "./account-menu";
 import { OnboardingTour } from "./onboarding-tour";
 import { useCurrency } from "./currency-provider";
-import type { PlayerProfile } from "@/lib/types";
-import type { UserNotification } from "@/lib/types";
+import { useSession } from "./session-provider";
 
 const TOUR_ANCHOR: Record<string, string> = {
   "/games": "games-link",
@@ -37,22 +36,11 @@ const LINKS = [
   { href: "/squads", label: "Squads", Icon: GroupIcon },
 ];
 
-export function Nav({
-  user,
-  isDemo,
-  walletBalanceKobo,
-  unreadDmCount,
-  notifications,
-}: {
-  user: PlayerProfile | null;
-  isDemo: boolean;
-  walletBalanceKobo: number;
-  unreadDmCount: number;
-  notifications: UserNotification[];
-}) {
+export function Nav() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const { formatMoney } = useCurrency();
+  const { user, isDemo, walletBalanceKobo, unreadDmCount, notifications } = useSession();
 
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";

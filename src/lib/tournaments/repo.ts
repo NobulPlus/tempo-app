@@ -300,3 +300,20 @@ export async function getTournament(id: string) {
   if (!row) return null;
   return projectTournament(row.state, user?.id, user?.role === "admin");
 }
+/** Full admin view — every tournament including private/unlisted ones,
+ * with the revenue and settlement numbers the public listing never shows. */
+export async function listTournamentsAdmin() {
+  const rows = await readAllRows();
+  return rows.map(({ state: t }) => {
+    const active = t.entries.filter((e) => !e.removedReason);
+    const paid = active.filter((e) => e.paid);
+    const collectedKobo = (paid.filter((e) => !e.offlinePaid && !e.waived).length + t.teamReserves.length) * t.priceKobo;
+    return {
+      id: t.id, title: t.title, venue: t.venue, organizerId: t.organizerId,
+      startsAt: t.startsAt, endsAt: t.endsAt, status: t.status, visibility: t.visibility, unlisted: !!t.unlisted,
+      teams: t.teams.length, teamLimit: t.teamLimit, freeTeams: t.teams.filter((team) => team.freeEntry).length,
+      entries: active.length, paidEntries: paid.length, priceKobo: t.priceKobo, collectedKobo,
+      settled: t.settled, needsSettlement: t.status === "completed" && !t.settled,
+    };
+  }).sort((a, b) => b.startsAt.localeCompare(a.startsAt));
+}

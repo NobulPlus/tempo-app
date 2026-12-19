@@ -28,7 +28,9 @@ import {
 } from "@/components/icons";
 import { WaitlistForm } from "@/components/waitlist-form";
 
-export const dynamic = "force-dynamic";
+// No cookies/searchParams here — safe to cache. Revalidated every 60s so
+// stats, "starting soon" and open tournaments never drift far from live.
+export const revalidate = 60;
 
 // Real verified venues, featured as partners on the homepage. Linked through
 // the same `/pitches?q=` search the hero's own search form posts to, rather

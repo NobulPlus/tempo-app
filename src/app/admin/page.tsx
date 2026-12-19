@@ -9,6 +9,7 @@ import {
   listMessageReports,
   gameVenueSummary,
 } from "@/lib/data/repo";
+import { listTournamentsAdmin } from "@/lib/tournaments/repo";
 import { getMatchState } from "@/lib/match";
 import { formatRelativeDay, formatTime, formatNaira } from "@/lib/format";
 import {
@@ -25,7 +26,7 @@ import { Badge } from "@/components/ui/badge";
 export const dynamic = "force-dynamic";
 
 export default async function AdminOverviewPage() {
-  const [venues, profiles, applications, leads, games, finance, messageReports] = await Promise.all([
+  const [venues, profiles, applications, leads, games, finance, messageReports, tournaments] = await Promise.all([
     listVenues(),
     listProfiles(),
     listVenueOwnerApplicationsAdmin(),
@@ -33,8 +34,10 @@ export default async function AdminOverviewPage() {
     listGames(),
     getFinanceSummary(),
     listMessageReports(),
+    listTournamentsAdmin(),
   ]);
   const pendingReports = messageReports.filter((r) => r.status === "pending");
+  const unsettledTournaments = tournaments.filter((t) => t.needsSettlement);
 
   const unverified = venues.filter((v) => !v.verified);
   const suspended = profiles.filter((p) => p.suspended);
@@ -88,7 +91,7 @@ export default async function AdminOverviewPage() {
         </Link>
       </div>
 
-      <div className="mt-7 grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+      <div className="mt-7 grid gap-3 sm:grid-cols-2 xl:grid-cols-7">
         <Metric
           label="Pending venues"
           value={unverified.length}
@@ -114,6 +117,14 @@ export default async function AdminOverviewPage() {
             label="Wallet liability"
             value={formatNaira(finance.totalWalletLiabilityKobo, { compact: true })}
             sub="View finance →"
+          />
+        </Link>
+        <Link href="/admin/tournaments" className="block">
+          <Metric
+            label="Unsettled tournaments"
+            value={unsettledTournaments.length}
+            tone={unsettledTournaments.length ? "text-orange" : "text-green"}
+            sub="View tournaments →"
           />
         </Link>
       </div>
