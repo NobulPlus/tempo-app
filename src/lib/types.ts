@@ -272,7 +272,7 @@ export interface Game {
   hostEarningsKobo?: number;
   /** ₦300-per-joiner markup collected on top of the host's price — Tempo revenue, never part of host settlement. */
   joinerMarkupKobo?: number;
-  /** Off-platform games only — Tempo's 25%-of-profit cut, set by settleGameHostReimbursement. */
+  /** Off-platform games only — Tempo's 75%-of-profit cut, set by settleGameHostReimbursement. */
   platformCommissionKobo?: number;
   minimumDecisionDeadline?: string | null;
   minimumDecisionStatus?: "pending" | "go_ahead" | "cancelled" | "not_needed";

@@ -1946,6 +1946,7 @@ export async function createGameAction(
   }
   if (isOffPlatform) {
     if (!v.venueArea || !v.venueAddress) return { ok: false, error: "Enter the venue's area and address." };
+    if (v.venueCostNaira === undefined) return { ok: false, error: "Enter the amount paid to the venue (0 if it's free)." };
     if (!v.startsAt || !v.endsAt) return { ok: false, error: "Pick a start and end time." };
     if (formData.get("offPlatformAgree") !== "on") {
       return { ok: false, error: "Confirm you understand this venue isn't verified by Tempo." };

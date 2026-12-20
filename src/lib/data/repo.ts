@@ -1756,13 +1756,23 @@ export async function settleGameHostReimbursement(
   const pitchCost = game.hostPitchCostKobo ?? Math.max(0, (game.hostPaidKobo ?? 0) - Math.round((game.hostPaidKobo ?? 0) * 0.05));
   const already = game.hostReimbursedKobo ?? 0;
   const earningsAlready = game.hostEarningsKobo ?? 0;
+  const commissionAlready = game.platformCommissionKobo ?? 0;
   const due = Math.max(0, Math.min(collected, pitchCost) - already);
-  const earnings = Math.max(0, collected - pitchCost - earningsAlready);
-  if (due <= 0 && earnings <= 0) return { ok: true, reimbursedKobo: 0 };
+
+  // Commission is carved out of profit before earnings, not added on top, so
+  // the two always sum exactly to profit with no rounding leak — mirrors
+  // settle_game_host_reimbursement (supabase/migrations/0095).
+  const profit = Math.max(0, collected - pitchCost);
+  const commissionTotal = game.pitchId == null ? Math.round(profit * 0.75) : 0;
+  const earningsTotal = profit - commissionTotal;
+  const earnings = Math.max(0, earningsTotal - earningsAlready);
+  const commissionDue = Math.max(0, commissionTotal - commissionAlready);
+  if (due <= 0 && earnings <= 0 && commissionDue <= 0) return { ok: true, reimbursedKobo: 0 };
 
   let balance = (s.wallets[game.hostId] ?? 0);
   game.hostReimbursedKobo = already + due;
   game.hostEarningsKobo = earningsAlready + earnings;
+  game.platformCommissionKobo = commissionAlready + commissionDue;
   if (due > 0) {
     balance += due;
     s.walletTransactions.push({

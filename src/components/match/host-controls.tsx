@@ -135,7 +135,7 @@ export function HostReimbursementCard({
 
   const venueCost = hostPitchCostKobo ?? 0;
   const profit = Math.max(0, collectedKobo - venueCost);
-  const projectedCommission = Math.round(profit * 0.25);
+  const projectedCommission = Math.round(profit * 0.75);
   const projectedEarnings = profit - projectedCommission;
 
   return (
@@ -164,7 +164,7 @@ export function HostReimbursementCard({
         <div className="mt-3 space-y-1 border-t border-glass-border pt-3 text-[12.5px]">
           <Row label="Collected from players" value={formatNaira(collectedKobo)} />
           <Row label="Paid to venue" value={`− ${formatNaira(venueCost)}`} />
-          <Row label="Tempo's share (25% of profit)" value={`− ${formatNaira(projectedCommission)}`} />
+          <Row label="Tempo's share (75% of profit)" value={`− ${formatNaira(projectedCommission)}`} />
           <Row label="Your profit" value={formatNaira(projectedEarnings)} bold />
         </div>
       )}
