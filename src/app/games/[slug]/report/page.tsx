@@ -84,7 +84,7 @@ export default async function GameReportPage({ params }: { params: Promise<{ slu
           {!game.pitch && (
             <>
               <FinRow label="Paid to venue" value={`− ${formatNaira(venueCostKobo)}`} />
-              <FinRow label="Tempo commission (25% of profit)" value={`− ${formatNaira(commissionKobo)}`} />
+              <FinRow label="Tempo commission (75% of profit)" value={`− ${formatNaira(commissionKobo)}`} />
             </>
           )}
           <FinRow label="Host earnings settled" value={formatNaira(hostEarningsKobo)} />
