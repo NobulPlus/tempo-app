@@ -86,6 +86,7 @@ export function HostForm({
   const [venueName, setVenueName] = useState("");
   const [venueArea, setVenueArea] = useState("");
   const [venueAddress, setVenueAddress] = useState("");
+  const [venueCostNaira, setVenueCostNaira] = useState("");
   const [activityType, setActivityType] = useState("football");
   const [offDate, setOffDate] = useState("");
   const [offStartTime, setOffStartTime] = useState("");
@@ -122,6 +123,7 @@ export function HostForm({
     venueName.trim().length >= 2 &&
       venueArea &&
       venueAddress.trim().length >= 5 &&
+      venueCostNaira.trim() !== "" &&
       offStartsAt &&
       offEndsAt &&
       offPlatformAgree,
@@ -175,6 +177,7 @@ export function HostForm({
     venueName.trim().length < 2 && "a venue name",
     !venueArea && "an area",
     venueAddress.trim().length < 5 && "an address or landmark",
+    venueCostNaira.trim() === "" && "the amount paid to the venue",
     !offDate && "a date",
     !offStartTime && "a start time",
     !offPlatformAgree && "the acknowledgement checkbox below",
@@ -314,21 +317,24 @@ export function HostForm({
 
               <div>
                 <label htmlFor="venueCostNaira" className="mb-1.5 block text-[13px] font-semibold text-ink-soft">
-                  Amount paid to the venue (optional)
+                  Amount paid to the venue
                 </label>
                 <input
                   id="venueCostNaira"
                   name="venueCostNaira"
                   type="number"
+                  required
                   min="0"
                   max="10000000"
                   step="1"
                   inputMode="numeric"
                   placeholder="0"
+                  value={venueCostNaira}
+                  onChange={(event) => setVenueCostNaira(event.target.value)}
                   className="w-full rounded-xl border border-white/12 bg-white/4 px-4 py-3.5 text-[15px] outline-none transition focus:border-green/50"
                 />
                 <p className="mt-1.5 text-[12px] text-ink-muted">
-                  If you&apos;ve already booked or paid this venue, enter it here — it&apos;s used to work out your real profit after Tempo&apos;s cut. You can also add or change this later.
+                  What you paid (or are paying) this venue — enter 0 if it&apos;s free. Used to work out your real profit after Tempo&apos;s cut. You can still change this later.
                 </p>
               </div>
 
