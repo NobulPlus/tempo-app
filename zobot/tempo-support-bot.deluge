@@ -24,7 +24,11 @@ if(operation.equals("chat"))
 
 text = message.get("text").toLowerCase();
 visitorInfo = visitor.get("custom_info");
-authToken = visitorInfo != null ? visitorInfo.get("AuthToken") : null;
+authToken = null;
+if(visitorInfo != null)
+{
+	authToken = visitorInfo.get("AuthToken");
+}
 
 // ---- human handoff -------------------------------------------------------
 if(text.contains("agent") || text.contains("human") || text.contains("person") || text.contains("representative"))
@@ -74,7 +78,11 @@ if(text.contains("balance") || text.contains("wallet") || text.contains("credit"
 		nextGame = data.get("nextGame");
 		if(nextGame != null)
 		{
-			role = nextGame.get("isHost") == true ? "hosting" : "joined";
+			role = "joined";
+			if(nextGame.get("isHost") == true)
+			{
+				role = "hosting";
+			}
 			reply = reply + "\n\nNext game you're " + role + ": \"" + nextGame.get("title") + "\" at " + nextGame.get("venueName") + " on " + nextGame.get("startsAt") + ".";
 		}
 
