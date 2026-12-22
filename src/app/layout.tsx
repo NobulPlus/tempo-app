@@ -8,7 +8,6 @@ import { Footer } from "@/components/footer";
 import { ConditionalFooter } from "@/components/conditional-footer";
 import { ToastProvider } from "@/components/toast/toast-provider";
 import { InstallPrompt } from "@/components/pwa/install-prompt";
-import { WhatsAppChatButton } from "@/components/whatsapp-chat-button";
 import { demoMode } from "@/lib/data/repo";
 import { CurrencyProvider } from "@/components/currency-provider";
 import { SessionProvider } from "@/components/session-provider";
@@ -130,7 +129,18 @@ export default function RootLayout({
         </ToastProvider>
 
         <InstallPrompt />
-        <WhatsAppChatButton />
+        <Script
+          id="zsiq-init"
+          strategy="afterInteractive"
+          dangerouslySetInnerHTML={{
+            __html: `window.$zoho=window.$zoho || {};$zoho.salesiq=$zoho.salesiq||{ready:function(){}}`,
+          }}
+        />
+        <Script
+          id="zsiqscript"
+          strategy="afterInteractive"
+          src="https://salesiq.zohopublic.com/widget?wc=siqaf8bda062cd35044b0c73f32c282afaca6126284b18f2b00fc11f3772116492b"
+        />
         <Analytics />
       </body>
     </html>
