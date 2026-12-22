@@ -1,0 +1,157 @@
+// Tempo support Zobot — paste this whole script into Zoho SalesIQ's
+// Zobot code editor (Settings > Bots > Zobot > "SalesIQ Script").
+//
+// Before pasting, replace <ZOBOT_API_SECRET> below with the real secret
+// (given to you separately, outside git — never commit the real value).
+//
+// This file is the source of truth for the bot; Zoho's own editor has no
+// import for SalesIQ-Script bots, so this has to be pasted in by hand and
+// re-pasted whenever it changes here. Use Zoho's "Test bot" sandbox in the
+// Zobot editor to try it out before publishing — some of the syntax below
+// follows Zoho's confirmed invokeUrl/reply/forward docs exactly, but a few
+// general Deluge string/Map functions (toLowerCase, contains, toMap) are
+// standard Deluge but weren't individually re-verified against SalesIQ's
+// sandbox, so expect to fix small syntax issues there first.
+
+response = Map();
+
+if(operation == "chat")
+{
+	response.put("action","reply");
+	response.put("replies",{"Hey, I'm Tempo's assistant 👋\n\nAsk me about bookings, hosting, joining a game, payments, rewards or membership — or say \"agent\" any time to talk to a person.\n\nIf you're signed in on the site, ask me for your wallet balance or your next booking."});
+	return response;
+}
+
+text = message.get("text").toLowerCase();
+visitorInfo = visitor.get("custom_info");
+authToken = visitorInfo != null ? visitorInfo.get("AuthToken") : null;
+
+// ---- human handoff -------------------------------------------------------
+if(text.contains("agent") || text.contains("human") || text.contains("person") || text.contains("representative"))
+{
+	response.put("action","forward");
+	response.put("replies",{"One sec — connecting you to the team."});
+	return response;
+}
+
+// ---- live lookups (needs the visitor to be signed in on tempo) ----------
+if(text.contains("balance") || text.contains("wallet") || text.contains("credit") || text.contains("next booking") || text.contains("next game") || text.contains("my booking") || text.contains("my game"))
+{
+	if(authToken == null)
+	{
+		response.put("action","reply");
+		response.put("replies",{"I can check that once you're signed in on playtempo11.com — log in, then ask me again."});
+		return response;
+	}
+
+	headers = Map();
+	headers.put("content-type","application/json");
+	headers.put("x-bot-secret","<ZOBOT_API_SECRET>");
+	payload = Map();
+	payload.put("token",authToken);
+
+	apiResponse = invokeUrl
+	[
+		url: "https://playtempo11.com/api/bots/salesiq/lookup"
+		type: POST
+		headers: headers
+		body: payload.toString()
+		detailed: true
+	];
+
+	if(apiResponse.get("responseCode") == 200)
+	{
+		data = apiResponse.get("responseText").toMap();
+		naira = (data.get("walletBalanceKobo") / 100).round();
+		reply = "Your Tempo credit balance is ₦" + naira + ".";
+
+		nextBooking = data.get("nextBooking");
+		if(nextBooking != null)
+		{
+			reply = reply + "\n\nNext booking: " + nextBooking.get("venueName") + " on " + nextBooking.get("startsAt") + " (ref " + nextBooking.get("reference") + ").";
+		}
+
+		nextGame = data.get("nextGame");
+		if(nextGame != null)
+		{
+			role = nextGame.get("isHost") == true ? "hosting" : "joined";
+			reply = reply + "\n\nNext game you're " + role + ": \"" + nextGame.get("title") + "\" at " + nextGame.get("venueName") + " on " + nextGame.get("startsAt") + ".";
+		}
+
+		response.put("action","reply");
+		response.put("replies",{reply});
+		return response;
+	}
+
+	response.put("action","reply");
+	response.put("replies",{"I couldn't pull that up right now — say \"agent\" and the team can check for you."});
+	return response;
+}
+
+// ---- FAQ, condensed from /faq ---------------------------------------------
+if(text.contains("what is tempo") || text.contains("about tempo"))
+{
+	reply = "Tempo connects players with sports facilities in Lagos — book a verified pitch privately, host a public game and split the cost, or join one someone else is hosting. Tempo doesn't own any venue; each one runs independently.";
+}
+else if(text.contains("cancel") && (text.contains("book") || text.contains("pitch")))
+{
+	reply = "Cancel 6+ hours before kickoff for full Tempo credit. Inside that 6-hour window there's no automatic credit unless the venue agrees or Tempo decides otherwise. Full detail: playtempo11.com/legal/refunds";
+}
+else if(text.contains("cancel") && text.contains("game"))
+{
+	reply = "As a host, you can cancel while the game is below 80% of its advertised capacity. At 80%+ full it proceeds, since players have committed — unless Tempo steps in for safety, venue failure or fraud.";
+}
+else if(text.contains("host"))
+{
+	reply = "You reserve the pitch first, then publish the game. Player payments reimburse you up to what you paid for the pitch; anything beyond that is your hosting earnings as Tempo credit. Payouts to your bank need a minimum ₦1,000 and go out in Friday's batch (requests in by Thursday night).";
+}
+else if(text.contains("join") && text.contains("game"))
+{
+	reply = "Open the game and pay the listed price — your spot is confirmed once payment clears. If it's full, you're added to a free waitlist and only charged if a spot opens up.";
+}
+else if(text.contains("no show") || text.contains("no-show") || text.contains("late"))
+{
+	reply = "A no-show costs 12 punctuality points (visible on your public player card) — after three, a host can choose not to accept you into future sessions. Showing up late costs 1 point per 5 minutes.";
+}
+else if(text.contains("refund") || (text.contains("payment") && text.contains("fail")))
+{
+	reply = "Don't retry with a new payment unless the app asks you to. Email info@playtempo11.com with your account email, the booking/game reference, the payment reference, and a screenshot or receipt — we verify it with the provider and apply it.";
+}
+else if(text.contains("membership"))
+{
+	reply = "Membership is optional. Player (₦25,000/month) waives your service fee, gives one free off-peak session a month, 2x points and priority waitlist. Host (₦35,000/month) gets featured placement above non-member hosts. Each renews manually every 30 days. Details: playtempo11.com/membership";
+}
+else if(text.contains("point") || text.contains("reward"))
+{
+	reply = "You earn points once a session is actually played: hosting earns 30, joining earns 15, booking solo earns 10. 100 points ≈ 35% off a session, 500 gets a free session, 1,000 gets a free session plus a month of Silver-level value. Details: playtempo11.com/rewards";
+}
+else if(text.contains("list") && (text.contains("venue") || text.contains("pitch")))
+{
+	reply = "Apply through playtempo11.com/partner — our team visits and verifies every venue in person before it goes live. Approval unlocks your venue dashboard for spaces, pricing and availability.";
+}
+else if(text.contains("verified") || text.contains("verification"))
+{
+	reply = "\"Verified by Tempo\" means our team has physically visited the venue — checked the surface, floodlights, changing rooms — and confirmed it matches what's listed. Verified venues are re-inspected every six months, sooner if players flag something.";
+}
+else if(text.contains("delete") && text.contains("account"))
+{
+	reply = "Email info@playtempo11.com — you can ask us to confirm what we hold, give you a copy, correct it, delete it, restrict processing, or hand it over in a portable format. We aim to respond within 30 days.";
+}
+else if(text.contains("data") || text.contains("privacy"))
+{
+	reply = "Tempo doesn't sell personal data or share it with advertisers. It's shared only with payment processors, the venue/players a booking involves, service providers keeping the platform running, and regulators where legally required. Full policy: playtempo11.com/legal/privacy";
+}
+else if(text.contains("rule") || text.contains("safety"))
+{
+	reply = "Turn up if you join, be on time, play the level you signed up for, rate honestly, and pay through Tempo rather than cash on the side. Racism, discrimination, threats and violence get you removed permanently, no warning. Full list: playtempo11.com/legal/community";
+}
+else
+{
+	response.put("action","forward");
+	response.put("replies",{"I'm not sure on that one — let me get you a person."});
+	return response;
+}
+
+response.put("action","reply");
+response.put("replies",{reply});
+return response;
