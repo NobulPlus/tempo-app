@@ -66,7 +66,7 @@ if(text.contains("balance") || text.contains("wallet") || text.contains("credit"
 	if(apiResponse.get("responseCode") == 200)
 	{
 		data = apiResponse.get("responseText").toMap();
-		naira = (data.get("walletBalanceKobo") / 100).round();
+		naira = round(data.get("walletBalanceKobo") / 100, 0);
 		reply = "Your Tempo credit balance is ₦" + naira + ".";
 
 		nextBooking = data.get("nextBooking");
