@@ -15,7 +15,7 @@
 
 response = Map();
 
-if(operation == "chat")
+if(operation.equals("chat"))
 {
 	response.put("action","reply");
 	response.put("replies",{"Hey, I'm Tempo's assistant 👋\n\nAsk me about bookings, hosting, joining a game, payments, rewards or membership — or say \"agent\" any time to talk to a person.\n\nIf you're signed in on the site, ask me for your wallet balance or your next booking."});
