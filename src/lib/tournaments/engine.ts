@@ -61,7 +61,7 @@ export function applyCommand(original: Tournament, actor: { id: string; fullName
     }
     case "join": {
       registration();
-      assert(t.visibility === "public" || host || t.unlockedUsers.includes(actor.id), "Enter the private access code first.");
+      assert(t.visibility === "public" || host || isAdmin || t.unlockedUsers.includes(actor.id), "Enter the private access code first.");
       assert(!t.entries.some(e => e.userId === actor.id), "You already joined or were removed. Contact the organiser.");
       const team = t.teams.find(team => team.id === command.teamId);
       assert(team, "Team not found.");
