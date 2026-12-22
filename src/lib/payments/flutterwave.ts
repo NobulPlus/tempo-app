@@ -19,7 +19,12 @@ function secretKey(): string | null {
 }
 
 export function isFlutterwaveConfigured(): boolean {
-  return Boolean(secretKey());
+  // Temporarily paused — flip back to `Boolean(secretKey())` to re-enable.
+  // The secret key/hash stay set in both environments on purpose: the
+  // webhook and payment-reconciliation cron call verifyFlutterwaveTransaction()
+  // directly (not gated by this flag), so any payment a user already started
+  // before this paused still gets verified and completed normally.
+  return false;
 }
 
 export async function initializeFlutterwavePayment(opts: {
