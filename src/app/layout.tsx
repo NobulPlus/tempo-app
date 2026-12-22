@@ -11,6 +11,7 @@ import { InstallPrompt } from "@/components/pwa/install-prompt";
 import { demoMode } from "@/lib/data/repo";
 import { CurrencyProvider } from "@/components/currency-provider";
 import { SessionProvider } from "@/components/session-provider";
+import { SalesIqIdentity } from "@/components/salesiq-identity";
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://playtempo11.com";
 
@@ -115,6 +116,7 @@ export default function RootLayout({
         <ToastProvider>
           <SessionProvider isDemo={isDemo}>
             <CurrencyProvider>
+              <SalesIqIdentity />
               <Nav />
 
               <main id="main" className="pt-[71px]">
