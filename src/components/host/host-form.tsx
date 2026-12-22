@@ -334,7 +334,7 @@ export function HostForm({
                   className="w-full rounded-xl border border-white/12 bg-white/4 px-4 py-3.5 text-[15px] outline-none transition focus:border-green/50"
                 />
                 <p className="mt-1.5 text-[12px] text-ink-muted">
-                  What you paid (or are paying) this venue — enter 0 if it&apos;s free. Used to work out your real profit after Tempo&apos;s cut. You can still change this later.
+                  What you paid (or are paying) this venue — enter 0 if it&apos;s free.
                 </p>
               </div>
 
